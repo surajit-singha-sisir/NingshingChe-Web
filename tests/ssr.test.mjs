@@ -60,6 +60,7 @@ test('the home page arrives rendered, with its head and its data state', { skip 
   assert.ok(!doc.includes('<!--app-html-->'), 'the shell placeholder was filled');
   assert.ok(!doc.includes('class="sk--hero"'), 'no skeleton is left in a rendered page');
   assert.ok(doc.includes('<title>'), 'a title tag is present');
+  assert.match(doc, /<title>নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ<\/title>/, 'the site name is not duplicated');
 });
 
 test('each route gets its own title, description and canonical', { skip }, async () => {

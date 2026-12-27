@@ -29,8 +29,11 @@ export interface Meta {
 }
 
 function resolveHeadOf(meta: Meta) {
+  const title = !meta.title ? DEFAULT_TITLE
+    : meta.title.includes(SITE_NAME) ? meta.title
+    : `${meta.title} | ${SITE_NAME}`;
   return {
-    title: meta.title ? `${meta.title} | ${SITE_NAME}` : DEFAULT_TITLE,
+    title,
     description: meta.description || (meta.path && meta.path !== '/' && meta.title ? `${meta.title} — ${SITE_NAME}` : DEFAULT_DESCRIPTION),
     canonical: absoluteUrl(meta.path),
     type: meta.type ?? 'website',
