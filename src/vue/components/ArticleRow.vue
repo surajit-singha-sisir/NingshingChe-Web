@@ -6,10 +6,10 @@ withDefaults(defineProps<{ article: Article; index?: number }>(), { index: undef
 </script>
 
 <template>
-  <article class="flex gap-3 border-b border-line py-4 last:border-0 sm:gap-4">
+  <article class="flex gap-3 border-b border-line py-5 last:border-0 sm:gap-4 sm:py-6">
     <span v-if="index !== undefined" class="w-7 shrink-0 pt-1 text-center text-2xl font-bold text-line">{{ index + 1 }}</span>
-    <router-link :to="article.path" class="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-soft sm:h-24 sm:w-24" tabindex="-1" aria-hidden="true">
-      <img v-if="article.image" :src="img(article.image, 240)" alt="" class="h-full w-full object-cover" loading="lazy" width="96" height="96" />
+    <router-link :to="article.path" class="h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-soft sm:h-32 sm:w-32" tabindex="-1" aria-hidden="true">
+      <img v-if="article.image" :src="img(article.image, 240)" alt="" class="h-full w-full object-cover" loading="lazy" width="128" height="128" />
       <span v-else class="grid h-full place-items-center text-muted"><i class="fa-regular fa-image" aria-hidden="true"></i></span>
     </router-link>
     <div class="min-w-0 flex-1">
