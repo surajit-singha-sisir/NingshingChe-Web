@@ -195,7 +195,9 @@ export async function listArticles(
   const filters: Record<string, string> = {};
   if (params.category) filters.category_title = `eq.${nfc(params.category)}`;
   if (params.author) filters.author_name = `eq.${nfc(params.author)}`;
-  if (params.tag) filters.tags = `cs.{${safeLike(params.tag).replace(/\s/g, '_')}}`;
+  // Tags are stored with their original spaces. Underscores are only a URL
+  // convention; ListingPage converts them back before this query is built.
+  if (params.tag) filters.tags = `cs.{${safeLike(params.tag)}}`;
   if (params.q) filters.or = `(title.ilike.*${safeLike(params.q)}*,seo_description.ilike.*${safeLike(params.q)}*)`;
   const year = Number(params.year);
   if (Number.isInteger(year) && year >= 1900 && year <= 2100) {

@@ -242,6 +242,18 @@ test('a search term cannot add a filter of its own', async () => {
   }
 });
 
+test('a tag filter preserves spaces in the stored array value', async () => {
+  const stub = stubFetch([]);
+  try {
+    await call('GET', '/api/public/articles', { query: { tag: 'পৃথ্বী পারীন্দ্র' } });
+    const url = new URL(stub.calls[0].url);
+    assert.equal(url.searchParams.get('tags'), 'cs.{পৃথ্বী পারীন্দ্র}');
+    assert.equal(url.searchParams.get('status'), 'eq.Publish');
+  } finally {
+    stub.restore();
+  }
+});
+
 test('CORS is only opened to the origins that are configured', async () => {
   const allowed = await call('GET', '/api/health', { headers: { origin: 'https://ningshingche.com' } });
   assert.equal(allowed.headers['access-control-allow-origin'], 'https://ningshingche.com');
