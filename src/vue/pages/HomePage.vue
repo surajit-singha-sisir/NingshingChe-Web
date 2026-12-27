@@ -5,6 +5,7 @@ import ArticleCard from '../components/ArticleCard.vue';
 import ArticleRow from '../components/ArticleRow.vue';
 import BookCard from '../components/BookCard.vue';
 import HeroSlider from '../components/HeroSlider.vue';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import SectionHead from '../components/SectionHead.vue';
 import TrackRow from '../components/TrackRow.vue';
 import VideoDialog from '../components/VideoDialog.vue';
@@ -16,7 +17,7 @@ import { readerApi, type ContributorRpc, type ForumDiscussionRpc } from '../read
 import { initializeMusicPlayer, useMusicPlayer } from '../composables/useMusicPlayer';
 import { useReaderLibrary } from '../composables/useReaderLibrary';
 import { bn, img } from '../../utils';
-import type { Track, VideoItem } from '../types';
+import type { Book, Track, VideoItem } from '../types';
 
 const { data, status, error, reload } = useAsync(() => api.home());
 useMeta(() => ({ title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ', path: '/' }));
@@ -34,12 +35,26 @@ const books = computed(() => data.value?.books ?? []);
 const galleries = computed(() => data.value?.galleries ?? []);
 const videos = computed(() => data.value?.videos ?? []);
 const music = computed(() => data.value?.music ?? []);
+const musicItems = computed(() => music.value.slice(0, 6));
+const ningshingcheBooks = computed(() => books.value.filter(isNingshingcheBook));
+const otherBooks = computed(() => books.value.filter((book) => !isNingshingcheBook(book)));
 const forumLatest = ref<ForumDiscussionRpc[]>([]);
 const contributors = ref<ContributorRpc[]>([]);
 const contributorMonth = ref('');
 const readerError = ref('');
 const selectedGallery = ref<number | null>(null);
 const selectedVideo = ref<VideoItem | null>(null);
+
+function normalizedBookTitle(value: string): string {
+  return value.trim().toLocaleLowerCase('bn')
+    .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+    .replace(/\s+/g, ' ');
+}
+function isNingshingcheBook(book: Book): boolean {
+  const title = normalizedBookTitle(book.title);
+  return title.startsWith('নিংশিং চে') || title.startsWith('নিংশিংচে')
+    || title.startsWith('ningshing che') || title.startsWith('ningshingche');
+}
 
 function discussionPath(discussion: ForumDiscussionRpc): string { return `/forum/${discussion.id}`; }
 function discussionTitle(discussion: ForumDiscussionRpc): string { return discussion.title || 'আলোচনা'; }
@@ -140,35 +155,52 @@ function loveTrack(track: Track): void {
 
       <section v-if="galleries.length" class="mt-8">
         <SectionHead title="ছবি ঘর" icon="fa-images" more="/gallery" />
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          <button v-for="(item, index) in galleries" :key="item.id" type="button" class="group relative aspect-square overflow-hidden rounded-xl bg-soft text-left" @click="selectedGallery = index">
+        <InlineCarousel :items="galleries" label="ছবি ঘর" :max-slides="4">
+          <button v-for="(item, index) in galleries" :key="item.id" type="button" class="swiper-slide group relative aspect-square overflow-hidden rounded-xl bg-soft text-left" @click="selectedGallery = index">
             <img v-if="item.image" :src="img(item.image, 500)" :alt="item.title" class="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />
             <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3 pt-8 text-sm font-semibold text-white">{{ item.title }}</span>
           </button>
-        </div>
+        </InlineCarousel>
       </section>
 
       <section v-if="books.length" class="mt-8">
         <SectionHead title="বই ও সাময়িকী" icon="fa-book-open" more="/pdf" />
-        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6"><BookCard v-for="book in books" :key="book.id" :book="book" /></div>
+        <div class="grid gap-6">
+          <div v-if="ningshingcheBooks.length" data-book-row="ningshingche">
+            <h3 class="mb-3 flex items-center gap-2 text-sm font-bold text-ink"><i class="fa-solid fa-circle-check text-brand" aria-hidden="true"></i>নিংশিং চে</h3>
+            <InlineCarousel :items="ningshingcheBooks" label="নিংশিং চে বই" :max-slides="6">
+              <BookCard v-for="book in ningshingcheBooks" :key="book.id" :book="book" class="swiper-slide" />
+            </InlineCarousel>
+          </div>
+          <div v-if="otherBooks.length" data-book-row="others">
+            <h3 class="mb-3 text-sm font-bold text-ink">অন্যান্য বই ও সাময়িকী</h3>
+            <InlineCarousel :items="otherBooks" label="অন্যান্য বই ও সাময়িকী" :max-slides="6">
+              <BookCard v-for="book in otherBooks" :key="book.id" :book="book" class="swiper-slide" />
+            </InlineCarousel>
+          </div>
+        </div>
       </section>
 
       <section v-if="videos.length" class="mt-8">
         <SectionHead title="ভিডিও" icon="fa-circle-play" more="/videos" />
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <button v-for="video in videos" :key="video.id" type="button" class="group overflow-hidden rounded-xl border border-line bg-surface text-left" @click="selectedVideo = video">
+        <InlineCarousel :items="videos" label="ভিডিও" :max-slides="4">
+          <button v-for="video in videos" :key="video.id" type="button" class="swiper-slide group overflow-hidden rounded-xl border border-line bg-surface text-left" @click="selectedVideo = video">
             <div class="relative aspect-video bg-black">
               <img v-if="video.thumbnail" :src="img(video.thumbnail, 500)" :alt="video.title" class="h-full w-full object-cover opacity-85" loading="lazy" />
               <span class="absolute inset-0 grid place-items-center text-3xl text-white"><i class="fa-solid fa-circle-play drop-shadow-lg" aria-hidden="true"></i></span>
             </div>
             <p class="line-clamp-2 p-3 text-sm font-bold leading-6 text-ink">{{ video.title }}</p>
           </button>
-        </div>
+        </InlineCarousel>
       </section>
 
       <section v-if="music.length" class="mt-8">
         <SectionHead title="সঙ্গীত" icon="fa-music" more="/music" />
-        <ul class="grid gap-3 md:grid-cols-2"><TrackRow v-for="track in music.slice(0, 6)" :key="track.id" :track="track" :tracks="music" :loved="library.isLoved(track.id)" @love="loveTrack" /></ul>
+        <InlineCarousel :items="musicItems" label="সঙ্গীত" :max-slides="2">
+          <ul v-for="track in musicItems" :key="track.id" class="swiper-slide m-0 list-none p-0 [&>li]:h-full">
+            <TrackRow :track="track" :tracks="music" :loved="library.isLoved(track.id)" @love="loveTrack" />
+          </ul>
+        </InlineCarousel>
       </section>
 
       <section v-if="user && (contributors.length || readerError)" class="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-5">
@@ -186,13 +218,13 @@ function loveTrack(track: Track): void {
 
       <section v-if="authors.length" class="mt-8">
         <SectionHead title="লেখক" icon="fa-users" more="/lekhok" />
-        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
-          <router-link v-for="author in authors" :key="author.name" :to="authorPath(author.name)" class="rounded-xl border border-line bg-surface p-4 text-center transition hover:border-brand">
+        <InlineCarousel :items="authors" label="লেখক" :max-slides="6">
+          <router-link v-for="author in authors" :key="author.name" :to="authorPath(author.name)" class="swiper-slide rounded-xl border border-line bg-surface p-4 text-center transition hover:border-brand">
             <img v-if="author.image" :src="img(author.image, 180)" :alt="author.name" class="mx-auto h-20 w-20 rounded-full object-cover" loading="lazy" />
             <span v-else class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-soft text-2xl text-brand">{{ author.name.charAt(0) }}</span>
             <p class="mt-3 line-clamp-2 text-sm font-bold text-ink">{{ author.name }}</p><p class="mt-1 text-xs text-muted">{{ bn(author.count) }} লেখা</p>
           </router-link>
-        </div>
+        </InlineCarousel>
       </section>
     </AsyncState>
 

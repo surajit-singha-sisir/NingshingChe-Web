@@ -120,12 +120,12 @@ async function blogRows(db: Db, filters: Record<string, string>, order = 'publis
 }
 
 export async function home(db: Db) {
-  const [sliders, featured, latest, special, bookRows, categoryRows, authorRows, settingsRows, galleryRows, videoRows, musicRows] = await Promise.all([
+  const [sliders, featured, latest, special, books, categoryRows, authorRows, settingsRows, galleryRows, videoRows, musicRows] = await Promise.all([
     blogRows(db, { is_slider: 'eq.true' }, 'published_date.desc', 5),
     blogRows(db, { is_feature: 'eq.true' }, 'published_date.desc', 6),
     blogRows(db, {}, 'published_date.desc', 12),
     blogRows(db, { is_special_article: 'eq.true' }, 'published_date.desc', 4),
-    db.select('pdf_books', { order: 'book_published_date.desc.nullslast', limit: 6 }),
+    listBooks(db),
     db.select<BlogRow>('blogs', { select: 'category_title,category_slug', filters: { status: PUBLISHED }, limit: 1000 }),
     db.select<BlogRow>('blogs', { select: 'author_name,author_image', filters: { status: PUBLISHED }, limit: 1000 }),
     db.select<{ site_title: string; site_description: string; logo_url: string; site_tagline: string; facebook_url: string; youtube_url: string; whatsapp_url: string; contact_email: string }>(
@@ -165,7 +165,7 @@ export async function home(db: Db) {
     special,
     categories: [...categoryCounts.values()].sort((a, b) => b.count - a.count),
     authors: [...authorCounts.values()].sort((a, b) => b.count - a.count).slice(0, 12),
-    books: bookRows.rows,
+    books,
     galleries: galleryRows.rows.map((row) => ({
       id: row.id,
       title: nfc(row.title),
@@ -322,7 +322,11 @@ export async function listBooks(db: Db) {
   const { rows } = await db.select<{
     id: string; title: string; image: string; book_published_date: string; link: string;
     file_storage_path: string; author_or_editor: string; page_count: number; description: string; category: string;
-  }>('pdf_books', { order: 'book_published_date.desc.nullslast', limit: 200 });
+  }>('pdf_books', {
+    select: 'id,title,image,book_published_date,link,file_storage_path,author_or_editor,page_count,description,category',
+    order: 'book_published_date.desc.nullslast',
+    limit: 200,
+  });
   return rows.map((row) => ({
     id: row.id,
     title: nfc(row.title),
