@@ -112,10 +112,16 @@ function loveTrack(track: Track): void {
       <section v-if="user && forumLatest.length" class="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <SectionHead title="সাম্প্রতিক আলোচনা" icon="fa-comments" more="/forum" />
         <InlineCarousel :items="forumLatest" label="সাম্প্রতিক আলোচনা" :max-slides="2">
-          <router-link v-for="discussion in forumLatest" :key="discussion.id" :to="discussionPath(discussion)" class="swiper-slide rounded-xl border border-line p-4 transition hover:border-brand hover:bg-soft/50">
-            <p class="flex items-center gap-2 font-bold text-ink"><i v-if="discussion.is_official" class="fa-solid fa-circle-check text-brand" aria-hidden="true"></i>{{ discussionTitle(discussion) }}</p>
-            <p class="mt-2 line-clamp-2 text-sm leading-6 text-muted">{{ discussion.excerpt }}</p>
-            <p class="mt-2 text-xs text-muted">{{ discussion.author_name || 'পাঠক' }} · {{ bn(discussion.replies_count || 0) }} উত্তর</p>
+          <router-link v-for="discussion in forumLatest" :key="discussion.id" :to="discussionPath(discussion)" class="swiper-slide flex min-w-0 gap-3 rounded-xl border border-line p-3 transition hover:border-brand hover:bg-soft/50 sm:gap-4 sm:p-4">
+            <div class="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-soft sm:h-24 sm:w-24">
+              <img v-if="discussion.cover_image_url" :src="img(discussion.cover_image_url, 240)" :alt="discussionTitle(discussion)" class="h-full w-full object-cover" loading="lazy" width="96" height="96" />
+              <span v-else class="grid h-full place-items-center text-2xl text-brand" aria-hidden="true"><i class="fa-regular fa-comments"></i></span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="flex items-start gap-2 font-bold leading-6 text-ink"><i v-if="discussion.is_official" class="fa-solid fa-circle-check mt-1 shrink-0 text-brand" aria-hidden="true"></i><span>{{ discussionTitle(discussion) }}</span></p>
+              <p class="mt-2 line-clamp-2 text-sm leading-6 text-muted">{{ discussion.excerpt }}</p>
+              <p class="mt-2 text-xs text-muted">{{ discussion.author_name || 'পাঠক' }} · {{ bn(discussion.replies_count || 0) }} উত্তর</p>
+            </div>
           </router-link>
         </InlineCarousel>
       </section>
