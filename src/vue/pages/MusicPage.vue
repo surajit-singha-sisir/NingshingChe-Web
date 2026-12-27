@@ -2,11 +2,12 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import AsyncState from '../components/AsyncState.vue';
 import TrackRow from '../components/TrackRow.vue';
+import AdvancedMusicPlayer from '../components/AdvancedMusicPlayer.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
 import { initializeAuth, useAuth } from '../composables/useAuth';
-import { initializeMusicPlayer, formatMusicTime, useMusicPlayer } from '../composables/useMusicPlayer';
+import { initializeMusicPlayer, useMusicPlayer } from '../composables/useMusicPlayer';
 import { initializeReaderLibrary, useReaderLibrary } from '../composables/useReaderLibrary';
 import { cacheTrack, cachedTrackIds, removeCachedTrack } from '../composables/useMusicOffline';
 import { readerApi } from '../readerApi';
@@ -21,7 +22,6 @@ const library = useReaderLibrary();
 const tab = ref('all');
 const query = ref('');
 const facet = ref('');
-const showLyrics = ref(false);
 const readerError = ref('');
 const offlineIds = ref<string[]>([]);
 const tabs = [
@@ -48,8 +48,6 @@ const lovedTracks = computed(() => tracks.value.filter((track) => library.isLove
 const queuedTracks = computed(() => player.queue.value);
 
 function selectTab(id: string): void { tab.value = id; facet.value = ''; }
-function seek(event: Event): void { player.seekMusic(Number((event.target as HTMLInputElement).value)); }
-function volume(event: Event): void { player.changeMusicVolume(Number((event.target as HTMLInputElement).value)); }
 function play(track: Track): void {
   const queue = visibleTracks.value.length ? visibleTracks.value : tracks.value;
   library.addHistory({ kind: 'track', id: track.id, title: track.title, path: `/music?track=${track.id}`, image: track.image, meta: track.artist, date: new Date().toISOString() });
@@ -86,7 +84,6 @@ async function syncLoved(): Promise<void> {
   } catch { readerError.value = 'সার্ভারের পছন্দের তালিকা এখন লোড হচ্ছে না।'; }
 }
 watch(user, (value) => { if (value) void syncLoved(); });
-watch(() => player.current.value?.id, () => { showLyrics.value = false; });
 onMounted(() => {
   initializeMusicPlayer();
   initializeReaderLibrary();
@@ -103,35 +100,8 @@ onMounted(() => {
       <p class="text-muted">বিষ্ণুপ্রিয়া মণিপুরি গান — শুনুন, খুঁজুন, পছন্দ করুন ও অফলাইনে রাখুন</p>
     </header>
 
-    <section class="mb-6 overflow-hidden rounded-2xl border border-line bg-surface">
-      <div class="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1fr_auto] lg:items-center">
-        <div class="flex min-w-0 items-center gap-4">
-          <img v-if="player.current.value?.image" :src="img(player.current.value.image, 240)" :alt="player.current.value.title" class="h-20 w-20 shrink-0 rounded-xl object-cover" width="80" height="80" />
-          <span v-else class="grid h-20 w-20 shrink-0 place-items-center rounded-xl bg-soft text-2xl text-brand"><i class="fa-solid fa-music" aria-hidden="true"></i></span>
-          <div class="min-w-0">
-            <p class="text-xs font-bold uppercase tracking-wider text-brand">এখন বাজছে</p>
-            <p class="mt-1 truncate text-lg font-bold text-ink">{{ player.current.value?.title || 'একটি গান বেছে নিন' }}</p>
-            <p class="truncate text-sm text-muted">{{ player.current.value?.artist || `${bn(tracks.length)} টি গান` }}</p>
-          </div>
-        </div>
-        <div class="flex items-center justify-center gap-3">
-          <button type="button" class="nc-icon-button" aria-label="আগের গান" @click="player.stepMusic(-1)"><i class="fa-solid fa-backward-step" aria-hidden="true"></i></button>
-          <button type="button" class="grid h-14 w-14 place-items-center rounded-full bg-brand text-xl text-accentink transition hover:opacity-90" :aria-label="player.playing.value ? 'বিরতি' : 'চালান'" @click="player.toggleMusic()"><i :class="player.playing.value ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i></button>
-          <button type="button" class="nc-icon-button" aria-label="পরের গান" @click="player.stepMusic(1)"><i class="fa-solid fa-forward-step" aria-hidden="true"></i></button>
-        </div>
-      </div>
-      <div class="flex items-center gap-3 border-t border-line px-4 py-3 text-xs text-muted sm:px-5">
-        <span class="w-10 text-right">{{ formatMusicTime(player.position.value) }}</span>
-        <input class="min-w-0 flex-1 accent-[#29348f]" type="range" min="0" :max="player.duration.value || 0" step="1" :value="player.position.value" aria-label="গানের অবস্থান" @input="seek" />
-        <span class="w-10">{{ formatMusicTime(player.duration.value) }}</span>
-        <input class="hidden w-24 accent-[#29348f] sm:block" type="range" min="0" max="1" step="0.05" :value="player.volume.value" aria-label="শব্দ" @input="volume" />
-      </div>
-      <p v-if="player.error.value || readerError" class="border-t border-red-100 bg-red-50 px-5 py-2 text-sm text-red-700" role="alert">{{ player.error.value || readerError }}</p>
-      <div v-if="player.current.value?.lyrics" class="border-t border-line px-5 py-3">
-        <button type="button" class="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-brand" @click="showLyrics = !showLyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i>{{ showLyrics ? 'গীত লুকান' : 'গীত দেখুন' }}</button>
-        <p v-if="showLyrics" class="mt-3 whitespace-pre-wrap text-sm leading-7 text-ink2">{{ player.current.value.lyrics }}</p>
-      </div>
-    </section>
+    <AdvancedMusicPlayer />
+    <p v-if="readerError" class="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ readerError }}</p>
 
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
       <label class="flex min-h-11 flex-1 items-center gap-2 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-brand">
