@@ -130,6 +130,10 @@ html.no-scroll {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+/* Swiper's base CSS sets slides to block; preserve utility flex layouts. */
+.inline-carousel .swiper-slide.flex {
+  display: flex;
+}
 body {
   margin: 0;
   background: var(--bg);
