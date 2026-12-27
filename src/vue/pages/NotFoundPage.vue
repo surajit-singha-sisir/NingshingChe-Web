@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
 import { useMeta } from '../composables/useMeta';
-useMeta(() => ({ title: 'পাতাটি পাওয়া যায়নি' }));
+
+const route = useRoute();
+useMeta(() => ({ title: 'পাতাটি পাওয়া যায়নি', path: route.path }));
 </script>
 
 <template>

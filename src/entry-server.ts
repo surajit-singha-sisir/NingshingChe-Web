@@ -7,6 +7,7 @@ import App from './App.vue';
 import { createAppRouter } from './vue/router';
 import { setServerTransport } from './vue/api';
 import { beginRender, endRender, resolveHead, type Head } from './vue/ssr-state';
+import { DEFAULT_LOCALE, SITE_NAME, absoluteImageUrl, socialMetadataEnabled } from './meta';
 import { home, listArticles, listAuthors, listBooks, listForum, listIssues } from './server/content.js';
 import { handle } from './server/router.js';
 import { Db } from './server/db.js';
@@ -159,29 +160,34 @@ export function document(result: RenderResult): string {
     .replace('<!--app-state-->', () => result.state);
 }
 
-/** Used when a page has no image of its own, so every document shares cleanly. */
-const DEFAULT_IMAGE = 'https://surajit-singha-sisir.github.io/NingshingCheNew/NingshingChe-Logo.png';
-
 function headTags(head: Head): string {
   const tags = [
     `<title>${escapeHtml(head.title)}</title>`,
     `<meta name="description" content="${escapeHtml(head.description)}">`,
     `<link rel="canonical" href="${escapeHtml(head.canonical)}">`,
-    `<meta property="og:title" content="${escapeHtml(head.title)}">`,
-    `<meta property="og:description" content="${escapeHtml(head.description)}">`,
-    `<meta property="og:type" content="${head.type}">`,
-    `<meta property="og:url" content="${escapeHtml(head.canonical)}">`,
-    `<meta property="og:site_name" content="নিংশিং চে">`,
-    `<meta property="og:locale" content="bn_BD">`,
-    `<meta name="twitter:card" content="summary_large_image">`,
-    `<meta name="twitter:title" content="${escapeHtml(head.title)}">`,
-    `<meta name="twitter:description" content="${escapeHtml(head.description)}">`,
-    `<meta property="og:image" content="${escapeHtml(head.image || DEFAULT_IMAGE)}">`,
-    `<meta name="twitter:image" content="${escapeHtml(head.image || DEFAULT_IMAGE)}">`,
-    `<meta name="twitter:image:alt" content="নিংশিং চে">`,
   ];
+  const social = socialMetadataEnabled(head.canonical);
+  if (social) {
+    const image = absoluteImageUrl(head.image);
+    tags.push(
+      `<meta property="og:title" content="${escapeHtml(head.title)}">`,
+      `<meta property="og:description" content="${escapeHtml(head.description)}">`,
+      `<meta property="og:type" content="${head.type}">`,
+      `<meta property="og:url" content="${escapeHtml(head.canonical)}">`,
+      `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}">`,
+      `<meta property="og:locale" content="${DEFAULT_LOCALE}">`,
+      `<meta property="og:image" content="${escapeHtml(image)}">`,
+      `<meta property="og:image:secure_url" content="${escapeHtml(image)}">`,
+      `<meta property="og:image:alt" content="${escapeHtml(head.title)}">`,
+      `<meta name="twitter:card" content="summary_large_image">`,
+      `<meta name="twitter:title" content="${escapeHtml(head.title)}">`,
+      `<meta name="twitter:description" content="${escapeHtml(head.description)}">`,
+      `<meta name="twitter:image" content="${escapeHtml(image)}">`,
+      `<meta name="twitter:image:alt" content="${escapeHtml(head.title)}">`,
+    );
+  }
   if (head.noindex) tags.push('<meta name="robots" content="noindex, nofollow">');
-  if (head.publishedTime) {
+  if (social && head.publishedTime) {
     tags.push(`<meta property="article:published_time" content="${escapeHtml(head.publishedTime)}">`);
   }
   return tags.join('\n    ');

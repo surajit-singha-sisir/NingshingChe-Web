@@ -1,19 +1,23 @@
 import { watchEffect } from 'vue';
 import { recordMeta } from '../ssr-state';
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_LOCALE,
+  DEFAULT_TITLE,
+  SITE_NAME,
+  absoluteImageUrl,
+  absoluteUrl,
+  socialMetadataEnabled,
+} from '../../meta';
 
 /**
- * Titles, descriptions and canonical links per page.
+ * Titles, descriptions and social metadata per page.
  *
  * On the server the same call fills the document head that is sent with the
- * markup, so a crawler — or a link preview — sees the article's own title
- * instead of the site default. In the browser it updates the live head as
- * routes change.
+ * markup, so a crawler — or a Facebook/Twitter crawler — sees the page's own
+ * title instead of the site default. In the browser it updates the live head
+ * as routes change.
  */
-const ORIGIN = 'https://ningshingche.com';
-const DEFAULT_TITLE = 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ';
-const DEFAULT_DESCRIPTION =
-  'ইমার ঠারে বিষ্ণুপ্রিয়া মণিপুরি সাহিত্য, সংস্কৃতি, ইতিহাস চর্চার অনলাইন প্লাটফর্ম নিংশিং চে';
-
 export interface Meta {
   title: string;
   description?: string;
@@ -26,11 +30,11 @@ export interface Meta {
 
 function resolveHeadOf(meta: Meta) {
   return {
-    title: meta.title ? `${meta.title} | নিংশিং চে` : DEFAULT_TITLE,
+    title: meta.title ? `${meta.title} | ${SITE_NAME}` : DEFAULT_TITLE,
     description: meta.description || DEFAULT_DESCRIPTION,
-    canonical: `${ORIGIN}${meta.path ?? '/'}`,
+    canonical: absoluteUrl(meta.path),
     type: meta.type ?? 'website',
-    image: meta.image,
+    image: absoluteImageUrl(meta.image),
     publishedTime: meta.publishedTime,
     noindex: meta.noindex,
   };
@@ -49,6 +53,12 @@ function setMeta(selector: string, attr: 'content' | 'href', value: string): voi
   node.setAttribute(attr, value);
 }
 
+function removeSocialMeta(): void {
+  document.head
+    .querySelectorAll('meta[property^="og:"], meta[property^="fb:"], meta[property^="article:"], meta[name^="twitter:"]')
+    .forEach((node) => node.remove());
+}
+
 export function useMeta(source: () => Meta): void {
   if (import.meta.env.SSR) {
     // Registered, not evaluated: on the server the data behind the title may
@@ -62,13 +72,35 @@ export function useMeta(source: () => Meta): void {
 
     document.title = head.title;
     setMeta('meta[name="description"]', 'content', head.description);
-    setMeta('meta[property="og:title"]', 'content', head.title);
-    setMeta('meta[property="og:description"]', 'content', head.description);
-    setMeta('meta[property="og:type"]', 'content', head.type);
-    setMeta('meta[property="og:url"]', 'content', head.canonical);
     setMeta('link[rel="canonical"]', 'href', head.canonical);
-    setMeta('meta[name="twitter:title"]', 'content', head.title);
-    setMeta('meta[name="twitter:description"]', 'content', head.description);
+
+    if (!socialMetadataEnabled(head.canonical)) {
+      // Do not leave share cards behind when navigating from a public page to
+      // a private dashboard.
+      removeSocialMeta();
+    } else {
+      const image = absoluteImageUrl(head.image);
+      setMeta('meta[property="og:title"]', 'content', head.title);
+      setMeta('meta[property="og:description"]', 'content', head.description);
+      setMeta('meta[property="og:type"]', 'content', head.type);
+      setMeta('meta[property="og:url"]', 'content', head.canonical);
+      setMeta('meta[property="og:site_name"]', 'content', SITE_NAME);
+      setMeta('meta[property="og:locale"]', 'content', DEFAULT_LOCALE);
+      setMeta('meta[property="og:image"]', 'content', image);
+      setMeta('meta[property="og:image:secure_url"]', 'content', image);
+      setMeta('meta[property="og:image:alt"]', 'content', head.title);
+      setMeta('meta[name="twitter:card"]', 'content', 'summary_large_image');
+      setMeta('meta[name="twitter:title"]', 'content', head.title);
+      setMeta('meta[name="twitter:description"]', 'content', head.description);
+      setMeta('meta[name="twitter:image"]', 'content', image);
+      setMeta('meta[name="twitter:image:alt"]', 'content', head.title);
+      if (head.publishedTime) {
+        setMeta('meta[property="article:published_time"]', 'content', head.publishedTime);
+      } else {
+        document.head.querySelector('meta[property="article:published_time"]')?.remove();
+      }
+    }
+
     if (head.noindex) {
       setMeta('meta[name="robots"]', 'content', 'noindex, nofollow');
     } else {
@@ -76,10 +108,5 @@ export function useMeta(source: () => Meta): void {
       // page's noindex directive (or vice versa).
       document.head.querySelector('meta[name="robots"]')?.remove();
     }
-    if (head.image) {
-      setMeta('meta[property="og:image"]', 'content', head.image);
-      setMeta('meta[name="twitter:image"]', 'content', head.image);
-    }
-    if (head.publishedTime) setMeta('meta[property="article:published_time"]', 'content', head.publishedTime);
   });
 }

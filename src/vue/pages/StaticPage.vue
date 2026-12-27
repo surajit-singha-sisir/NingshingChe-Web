@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import { renderMarkdown } from '../markdown';
 import { useMeta } from '../composables/useMeta';
 import contactMd from '../../content/contact.md?raw';
@@ -7,6 +8,7 @@ import privacyMd from '../../content/privacy.md?raw';
 import deleteMd from '../../content/delete-account.md?raw';
 
 const props = defineProps<{ source: 'about' | 'contact' | 'privacy' | 'delete-account' | 'social' | 'submit' }>();
+const route = useRoute();
 
 const documents = {
   contact: { title: 'যোগাযোগ', body: contactMd },
@@ -22,7 +24,7 @@ const title = computed(() =>
 );
 const html = computed(() => (document_.value ? renderMarkdown(document_.value.body) : ''));
 
-useMeta(() => ({ title: title.value }));
+useMeta(() => ({ title: title.value, path: route.path, noindex: props.source === 'submit' }));
 </script>
 
 <template>

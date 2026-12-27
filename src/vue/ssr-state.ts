@@ -1,3 +1,5 @@
+import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, absoluteUrl } from '../meta';
+
 /**
  * Per-render scratch space for server-side rendering.
  *
@@ -31,15 +33,12 @@ export interface RenderContext {
 
 let current: RenderContext | null = null;
 
-const DEFAULT_DESCRIPTION =
-  'ইমার ঠারে বিষ্ণুপ্রিয়া মণিপুরি সাহিত্য, সংস্কৃতি, ইতিহাস চর্চার অনলাইন প্লাটফর্ম নিংশিং চে';
-
 export function beginRender(): void {
   current = {
     head: {
-      title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ',
+      title: DEFAULT_TITLE,
       description: DEFAULT_DESCRIPTION,
-      canonical: 'https://ningshingche.com/',
+      canonical: absoluteUrl(),
       type: 'website',
     },
     responses: new Map(),
@@ -50,9 +49,9 @@ export function beginRender(): void {
 export function endRender(): RenderContext {
   const context = current ?? {
     head: {
-      title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ',
+      title: DEFAULT_TITLE,
       description: DEFAULT_DESCRIPTION,
-      canonical: 'https://ningshingche.com/',
+      canonical: absoluteUrl(),
       type: 'website',
     },
     responses: new Map(),
@@ -71,7 +70,7 @@ export function recordMeta(source: () => Head): void {
  * is the route component, since parents register before their children.
  */
 export function resolveHead(): Head {
-  if (!current) return { title: '', description: '', canonical: 'https://ningshingche.com/', type: 'website' };
+  if (!current) return { title: '', description: '', canonical: absoluteUrl(), type: 'website' };
   for (const source of [...current.metas].reverse()) {
     try {
       const head = source();

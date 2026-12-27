@@ -14,6 +14,9 @@ const key = process.env.VITE_SUPABASE_KEY || 'sb_publishable_jqJACnQHmCMcGjt0kG6
 const logo = 'https://surajit-singha-sisir.github.io/NingshingCheNew/NingshingChe-Logo.png';
 const site = 'নিংশিং চে';
 const siteDescription = 'ইমার ঠারে বিষ্ণুপ্রিয়া মণিপুরি সাহিত্য, সংস্কৃতি, ইতিহাস চর্চার অনলাইন প্লাটফর্ম নিংশিং চে';
+const defaultLocale = 'bn_BD';
+const isDashboard = (path = '') => /^(?:my-dashboard|admin|dashboard|add-music|add-book)(?:\/|$)/.test(String(path).replace(/^\/+/, ''));
+const removeSocialMeta = (html) => html.replace(/<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)[^"]*"[^>]*>\s*/gi, '');
 const encode = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const plain = (s = '') => he.decode(String(s).replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/gu, ' ').trim();
 const short = (s, max = 200) => { const chars = Array.from(plain(s)); return chars.length > max ? chars.slice(0, max - 1).join('').trim() + '…' : chars.join(''); };
@@ -40,16 +43,24 @@ function markup(html, item) {
   const description = short(item.description) || siteDescription;
   const url = item.canonical || canonical(item.path);
   const image = imageUrl(item.image);
+  const social = !isDashboard(item.path);
   html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${encode(title)}</title>`);
-  for (const [attribute, name, value] of [
-    ['name', 'description', description], ['property', 'og:title', title], ['property', 'og:description', description],
-    ['property', 'og:type', item.type || 'website'], ['property', 'og:url', url], ['property', 'og:image', image],
-    ['property', 'og:image:alt', title], ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title],
-    ['name', 'twitter:description', description], ['name', 'twitter:image', image], ['name', 'twitter:image:alt', title],
-  ]) html = metaTag(html, attribute, name, value);
+  html = metaTag(html, 'name', 'description', description);
+  if (social) {
+    for (const [attribute, name, value] of [
+      ['property', 'og:title', title], ['property', 'og:description', description],
+      ['property', 'og:type', item.type || 'website'], ['property', 'og:url', url],
+      ['property', 'og:site_name', site], ['property', 'og:locale', defaultLocale],
+      ['property', 'og:image', image], ['property', 'og:image:secure_url', image], ['property', 'og:image:alt', title],
+      ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title],
+      ['name', 'twitter:description', description], ['name', 'twitter:image', image], ['name', 'twitter:image:alt', title],
+    ]) html = metaTag(html, attribute, name, value);
+  } else {
+    html = removeSocialMeta(html);
+  }
   html = html.replace(/<link\s+rel="canonical"[^>]*>/i, () => `<link rel="canonical" href="${encode(url)}" />`);
   if (item.private) html = metaTag(html, 'name', 'robots', 'noindex, nofollow');
-  if (item.published && /^\d{4}-\d\d-\d\d/.test(item.published)) html = metaTag(html, 'property', 'article:published_time', item.published);
+  if (social && item.published && /^\d{4}-\d\d-\d\d/.test(item.published)) html = metaTag(html, 'property', 'article:published_time', item.published);
   return html;
 }
 async function rows(query) {

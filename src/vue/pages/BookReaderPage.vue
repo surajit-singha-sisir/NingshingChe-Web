@@ -15,7 +15,12 @@ const { data, status, error, reload } = useAsync(() => mapLoaded(api.books(), (b
 const book = computed(() => data.value);
 const library = useReaderLibrary();
 const saved = computed(() => book.value ? library.isSaved('book', book.value.id) : false);
-useMeta(() => ({ title: book.value?.title ?? 'বই', path: route.path }));
+useMeta(() => ({
+  title: book.value?.title ?? 'বই',
+  description: book.value?.description || undefined,
+  image: book.value?.cover || undefined,
+  path: route.path,
+}));
 onMounted(() => {
   initializeReaderLibrary();
   if (book.value) library.addHistory({ kind: 'book', id: book.value.id, title: book.value.title, path: route.path, image: book.value.cover, meta: book.value.author, date: new Date().toISOString() });

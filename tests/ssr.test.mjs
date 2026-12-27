@@ -67,6 +67,22 @@ test('each route gets its own title, description and canonical', { skip }, async
   assert.match(doc, /<title>[^<]*ফোরাম[^<]*<\/title>/);
   assert.match(doc, /rel="canonical" href="https:\/\/ningshingche\.com\/forum"/);
   assert.match(doc, /<meta property="og:url" content="https:\/\/ningshingche\.com\/forum">/);
+  const { doc: contact } = await renderPage('/contact');
+  assert.match(contact, /rel="canonical" href="https:\/\/ningshingche\.com\/contact"/);
+  assert.match(contact, /<meta property="og:url" content="https:\/\/ningshingche\.com\/contact">/);
+});
+
+test('public pages have Facebook metadata and dashboards do not', { skip }, async () => {
+  const { doc: publicDoc } = await renderPage('/forum');
+  for (const key of ['og:title', 'og:description', 'og:type', 'og:url', 'og:site_name', 'og:locale', 'og:image', 'og:image:secure_url', 'og:image:alt', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image', 'twitter:image:alt']) {
+    assert.ok(publicDoc.includes(`property="${key}"`) || publicDoc.includes(`name="${key}"`), `missing ${key}`);
+  }
+
+  for (const route of ['/my-dashboard', '/admin']) {
+    const { doc } = await renderPage(route);
+    assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
+    assert.match(doc, /<meta name="robots" content="noindex, nofollow">/);
+  }
 });
 
 test('an unknown path renders the 404 page and answers 404', { skip }, async () => {
