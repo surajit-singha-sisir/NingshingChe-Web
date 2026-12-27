@@ -372,7 +372,7 @@ export async function listForum(db: Db) {
     ),
     db.select<{
       id: string; category_id: string; title: string; body: string; status: string; views_count: number;
-      replies_count: number; last_reply_at: string; created_at: string; author_name: string; is_official: boolean;
+      replies_count: number; last_reply_at: string; created_at: string; author_name: string; is_official: boolean; cover_image_url: string;
     }>('forum_discussions', {
       filters: { status: PUBLISHED },
       order: 'last_reply_at.desc.nullslast',
@@ -392,6 +392,7 @@ export async function listForum(db: Db) {
       categoryId: row.category_id,
       title: nfc(row.title),
       excerpt: plainText(row.body, 180),
+      image: row.cover_image_url || '',
       author: nfc(row.author_name) || 'সদস্য',
       official: Boolean(row.is_official),
       views: Number(row.views_count) || 0,
@@ -405,7 +406,7 @@ export async function listForum(db: Db) {
 export async function getTopic(db: Db, id: string) {
   const { rows } = await db.select<{
     id: string; title: string; body: string; status: string; views_count: number; replies_count: number;
-    created_at: string; author_name: string; is_official: boolean; category_id: string;
+    created_at: string; author_name: string; is_official: boolean; category_id: string; cover_image_url: string;
   }>('forum_discussions', { filters: { id: `eq.${nfc(id)}`, status: PUBLISHED }, limit: 1 });
   const discussion = rows[0];
   if (!discussion) return null;
@@ -417,6 +418,8 @@ export async function getTopic(db: Db, id: string) {
     id: discussion.id,
     title: nfc(discussion.title),
     body: discussion.body ?? '',
+    excerpt: plainText(discussion.body, 180),
+    image: discussion.cover_image_url || '',
     author: nfc(discussion.author_name) || 'সদস্য',
     official: Boolean(discussion.is_official),
     views: Number(discussion.views_count) || 0,

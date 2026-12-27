@@ -8,7 +8,11 @@ import { useMeta } from '../composables/useMeta';
 import { bn } from '../../utils';
 
 const { data, status, error, reload } = useAsync(() => api.issues());
-useMeta(() => ({ title: 'বার্ষিক সংখ্যা', path: '/issues' }));
+useMeta(() => ({
+  title: 'বার্ষিক সংখ্যা',
+  description: 'নিংশিং চে-র প্রকাশিত বার্ষিক সংখ্যাগুলোর লেখা।',
+  path: '/issues',
+}));
 const issues = computed(() => data.value ?? []);
 </script>
 

@@ -74,13 +74,13 @@ export interface AuthorProfile {
 
 export interface ForumCategory { id: string; slug: string; title: string; description: string; locked: boolean }
 export interface Discussion {
-  id: string; categoryId: string; title: string; excerpt: string; author: string; official: boolean;
+  id: string; categoryId: string; title: string; excerpt: string; image: string; author: string; official: boolean;
   views: number; replies: number; lastReplyAt: string; createdAt: string;
 }
 export interface ForumPayload { categories: ForumCategory[]; discussions: Discussion[] }
 export interface Reply { id: string; body: string; author: string; official: boolean; createdAt: string; parentId: string; date: string }
 export interface Topic {
-  id: string; title: string; body: string; author: string; official: boolean; views: number; createdAt: string; replies: Reply[];
+  id: string; title: string; body: string; excerpt: string; image: string; author: string; official: boolean; views: number; createdAt: string; replies: Reply[];
 }
 export interface StaffUser { id: string; username: string; name: string; role: string | null; permissions: string[] }
 export interface LoginResponse { ok: boolean; token: string; tokenType: string; expiresIn: number; sessionExpiresAt: string | null; user: StaffUser }

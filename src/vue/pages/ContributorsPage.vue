@@ -11,7 +11,12 @@ const contributors = ref<ContributorRpc[]>([]);
 const month = ref('');
 const loading = ref(false);
 const error = ref('');
-useMeta(() => ({ title: 'অবদানকারী', path: '/contributors' }));
+useMeta(() => ({
+  title: 'অবদানকারী',
+  description: 'নিংশিং চে-র অবদানকারী ও পাঠক তালিকা।',
+  image: contributors.value?.[0]?.avatar_url || undefined,
+  path: '/contributors',
+}));
 onMounted(async () => {
   await initializeAuth();
   if (!user.value) return;

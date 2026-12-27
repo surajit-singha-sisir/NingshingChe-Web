@@ -24,6 +24,22 @@ export function absoluteImageUrl(image?: string): string {
   }
 }
 
+export function textExcerpt(value: unknown, max = 180): string {
+  const text = String(value ?? '')
+    .replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(text);
+  return chars.length > max ? `${chars.slice(0, max - 1).join('').trim()}…` : text;
+}
+
 /**
  * Dashboard and console URLs are private workspace pages, not shareable
  * public documents. Other account/authentication pages keep their metadata.

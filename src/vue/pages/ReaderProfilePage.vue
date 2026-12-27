@@ -16,7 +16,12 @@ const totals = ref<Record<string, number>>({});
 const active = ref('articles');
 const loading = ref(true);
 const error = ref('');
-useMeta(() => ({ title: profile.value?.name ? `${profile.value.name} — পাঠক` : 'পাঠকের প্রোফাইল', path: route.path }));
+useMeta(() => ({
+  title: profile.value?.name ? `${profile.value.name} — পাঠক` : 'পাঠকের প্রোফাইল',
+  description: profile.value?.designation || (profile.value?.name ? `${profile.value.name} — নিংশিং চে পাঠকের প্রোফাইল` : undefined),
+  image: profile.value?.avatar_url || undefined,
+  path: route.path,
+}));
 const tabs = [{ id: 'articles', label: 'লেখা' }, { id: 'songs', label: 'গান' }, { id: 'threads', label: 'আলোচনা' }, { id: 'answers', label: 'উত্তর' }];
 function text(item: Record<string, unknown>, key: string): string { return typeof item[key] === 'string' ? item[key] as string : ''; }
 function number(item: Record<string, unknown>, key: string): number { return Number(item[key]) || 0; }

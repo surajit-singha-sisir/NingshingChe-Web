@@ -17,7 +17,12 @@ const { data, status, error, reload } = useAsync(() => {
   const tasks = [api.home(), api.authors(), api.articles({ limit: 12 }), api.issues()] as const;
   return mapLoaded(allLoaded(tasks), ([home, authors, popular, issues]) => ({ home, authors, popular: popular.items, issues }));
 });
-useMeta(() => ({ title: 'এক্সপ্লোর', path: '/explore' }));
+useMeta(() => ({
+  title: 'এক্সপ্লোর',
+  description: 'বিভাগ, লেখক, বার্ষিক সংখ্যা ও জনপ্রিয় লেখা এক্সপ্লোর করুন।',
+  image: data.value?.popular?.[0]?.image || data.value?.home.sliders?.[0]?.image || undefined,
+  path: '/explore',
+}));
 const tabs = [
   { id: 'categories', label: 'বিভাগ', icon: 'fa-layer-group' },
   { id: 'authors', label: 'লেখক', icon: 'fa-users' },

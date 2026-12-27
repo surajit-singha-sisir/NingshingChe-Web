@@ -9,7 +9,12 @@ import { useMeta } from '../composables/useMeta';
 import { bn } from '../../utils';
 
 const { data, status, error, reload } = useAsync(() => api.books());
-useMeta(() => ({ title: 'বই ও প্রকাশনা', path: '/pdf' }));
+useMeta(() => ({
+  title: 'বই ও প্রকাশনা',
+  description: 'নিংশিং চে-র বই, সাময়িকী ও পিডিএফ প্রকাশনা।',
+  image: data.value?.[0]?.cover || undefined,
+  path: '/pdf',
+}));
 const query = ref('');
 const books = computed(() => (data.value ?? []).filter((book) => !query.value.trim() || `${book.title} ${book.author} ${book.category}`.toLocaleLowerCase('bn').includes(query.value.trim().toLocaleLowerCase('bn'))));
 </script>

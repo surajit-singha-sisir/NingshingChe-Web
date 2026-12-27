@@ -23,6 +23,15 @@ const titles: Record<string, string> = {
   search: 'খোঁজার ফল',
   issue: 'বার্ষিক সংখ্যা',
 };
+const descriptions: Record<string, string> = {
+  recent: 'নিংশিং চে-র সাম্প্রতিক লেখা।',
+  featured: 'নিংশিং চে-র নির্বাচিত লেখা।',
+  category: 'বিভাগের লেখা।',
+  tag: 'ট্যাগের লেখা।',
+  author: 'লেখকের লেখা।',
+  search: 'খোঁজার ফলাফল।',
+  issue: 'বার্ষিক সংখ্যার লেখা।',
+};
 
 const heading = computed(() => {
   const base = titles[props.mode] ?? 'লেখা';
@@ -46,7 +55,24 @@ const { data, status, error, reload } = useAsync(
   [params]
 );
 
-useMeta(() => ({ title: heading.value, path: route.path, noindex: props.mode === 'search' }));
+const description = computed(() => {
+  const first = data.value?.items?.[0];
+  if (props.mode === 'category' && props.name) return `${props.name} — নিংশিং চে-র লেখা।`;
+  if (props.mode === 'tag' && props.name) return `${props.name} — নিংশিং চে-র লেখা।`;
+  if (props.mode === 'author' && props.name) return `${props.name} — নিংশিং চে-র লেখা।`;
+  if (props.mode === 'issue' && props.year) return `${props.year} সালের বার্ষিক সংখ্যার লেখা।`;
+  return first?.excerpt || descriptions[props.mode];
+});
+
+useMeta(() => ({
+  title: heading.value,
+  description: description.value,
+  image: props.mode === 'author'
+    ? data.value?.items?.[0]?.authorImage || data.value?.items?.[0]?.image || undefined
+    : data.value?.items?.[0]?.image || undefined,
+  path: route.path,
+  noindex: props.mode === 'search',
+}));
 
 watch(page, (value) => {
   void router.replace({ query: { ...route.query, page: value > 1 ? String(value) : undefined } });

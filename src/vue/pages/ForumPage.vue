@@ -12,7 +12,12 @@ import { bn } from '../../utils';
 
 const router = useRouter();
 const { data, status, error, reload } = useAsync(() => api.forum());
-useMeta(() => ({ title: 'ফোরাম', path: '/forum' }));
+useMeta(() => ({
+  title: 'ফোরাম',
+  description: 'বিষ্ণুপ্রিয়া মণিপুরি ভাষা, সাহিত্য আর সংস্কৃতি নিয়ে আলোচনা।',
+  image: data.value?.discussions?.[0]?.image || undefined,
+  path: '/forum',
+}));
 const { user } = useAuth();
 const categories = computed(() => data.value?.categories ?? []);
 const discussions = computed(() => data.value?.discussions ?? []);

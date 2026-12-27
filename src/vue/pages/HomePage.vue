@@ -20,7 +20,12 @@ import { bn, img } from '../../utils';
 import type { Book, Track, VideoItem } from '../types';
 
 const { data, status, error, reload } = useAsync(() => api.home());
-useMeta(() => ({ title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ', path: '/' }));
+useMeta(() => ({
+  title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ',
+  description: data.value?.settings?.site_description || undefined,
+  image: data.value?.sliders?.[0]?.image || data.value?.featured?.[0]?.image || undefined,
+  path: '/',
+}));
 const { user } = useAuth();
 const library = useReaderLibrary();
 

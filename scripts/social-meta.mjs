@@ -81,10 +81,15 @@ const fixed = [
   { path: '', title: `${site} - বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ`, description: siteDescription },
   page('recent', 'সাম্প্রতিক', `সাম্প্রতিক লেখা — ${siteDescription}`),
   page('featured', 'ফিচার্ড', `নির্বাচিত লেখা — ${siteDescription}`),
+  page('explore', 'এক্সপ্লোর', 'বিভাগ, লেখক, বার্ষিক সংখ্যা ও জনপ্রিয় লেখা এক্সপ্লোর করুন।'),
   page('lekhok', 'লেখক', `আমাদের লেখক — ${siteDescription}`),
+  page('contributors', 'অবদানকারী', 'নিংশিং চে-র অবদানকারী ও পাঠক তালিকা।'),
   page('pdf', 'পিডিএফ লেরিক', `পিডিএফ বই ও সাময়িকী — ${siteDescription}`),
   page('forum', 'ফোরাম', `আলোচনা ও মতবিনিময় — ${siteDescription}`),
   page('music', 'মিউজিক', `বিষ্ণুপ্রিয়া মণিপুরি গান শুনুন — ${siteDescription}`),
+  page('gallery', 'ছবি ঘর', 'নিংশিং চে-র ছবি ও শিল্পকর্মের সংগ্রহ।'),
+  page('videos', 'ভিডিও আর্কাইভ', 'নিংশিং চে-র ভিডিও ও শিক্ষা আর্কাইভ।'),
+  page('issues', 'বার্ষিক সংখ্যা', 'নিংশিং চে-র প্রকাশিত বার্ষিক সংখ্যাগুলোর লেখা।'),
   page('about-us', 'আমার সম্পর্কে', siteDescription),
   page('social-activities', 'সামাজিক কার্যক্রম', siteDescription),
   page('blog_submission', 'লেখা জমাদান', `সম্পাদকের পর্যালোচনার জন্য লেখা জমা দিন — ${site}`, '', { private: true }),
@@ -103,15 +108,32 @@ const fixed = [
   page('search', 'অনুসন্ধান', `নিংশিং চে-তে লেখা খুঁজুন।`, '', { private: true }),
 ];
 try {
-  const [blogs, authors, categories, books, discussions, readers, readerArticles] = await Promise.all([
-    rows('blogs?select=title,slug,image,seo_description,sub_title,content,published_date,created_at,author_name,category_title,tags&status=eq.Publish&order=published_date.desc'),
+  const [blogs, authors, categories, books, discussions, readers, readerArticles, galleries, videos, music] = await Promise.all([
+    rows('blogs?select=title,slug,image,seo_description,sub_title,content,published_date,created_at,author_name,category_title,tags,is_slider,is_feature&status=eq.Publish&order=published_date.desc'),
     rows('authors?select=title,description,image,designation'), rows('categories?select=title'),
     rows('pdf_books?select=id,title,image,book_published_date&order=book_published_date.desc'),
     rows('forum_discussions?select=id,title,body,cover_image_url&status=eq.Publish'),
     rows('rpc/public_reader_profiles?select=id'),
     rows('rpc/published_reader_articles?select=id,title,content_title,content,thumbnail,writer_name,created_at,reviewed_at,seo_description'),
+    rows('galleries?select=id,image&order=created_at.desc&limit=1'),
+    rows('videos?select=id,thumbnail_url&order=created_at.desc&limit=1'),
+    rows('music_tracks?select=id,thumbnail_url&order=sort_order.asc.nullslast&limit=1'),
   ]);
   const pages = [...fixed];
+  const setImage = (path, image) => {
+    const item = pages.find((entry) => entry.path === path);
+    if (item && image) item.image = image;
+  };
+  setImage('', blogs.find((blog) => blog.is_slider)?.image || blogs.find((blog) => blog.is_feature)?.image || blogs[0]?.image);
+  setImage('recent', blogs[0]?.image);
+  setImage('featured', blogs.find((blog) => blog.is_feature)?.image || blogs[0]?.image);
+  setImage('explore', blogs[0]?.image);
+  setImage('lekhok', authors[0]?.image);
+  setImage('pdf', books[0]?.image);
+  setImage('forum', discussions.find((discussion) => discussion.cover_image_url)?.cover_image_url);
+  setImage('music', music[0]?.thumbnail_url);
+  setImage('gallery', galleries[0]?.image);
+  setImage('videos', videos[0]?.thumbnail_url);
   for (const reader of readers) if (/^[0-9a-f-]{36}$/i.test(reader.id)) pages.push(page(`reader/${reader.id}`, 'পাঠকের প্রোফাইল', `নিংশিং চে পাঠকের প্রোফাইল`, '', { private: true }));
   for (const r of readerArticles) if (/^[0-9a-f-]{36}$/i.test(r.id)) pages.push(page(`reader-article/${r.id}`, r.title, short(r.seo_description || r.content_title || r.content) || r.title, r.thumbnail, { type: 'article', published: r.reviewed_at || r.created_at }));
   for (const b of blogs) {

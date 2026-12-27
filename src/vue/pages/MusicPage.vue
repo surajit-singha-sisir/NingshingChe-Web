@@ -16,7 +16,12 @@ import { bn, img, toast } from '../../utils';
 import type { Track } from '../types';
 
 const { data, status, error, reload } = useAsync(() => api.music(200));
-useMeta(() => ({ title: 'সঙ্গীত', path: '/music' }));
+useMeta(() => ({
+  title: 'সঙ্গীত',
+  description: 'বিষ্ণুপ্রিয়া মণিপুরি গান ও সঙ্গীত সংগ্রহ।',
+  image: data.value?.[0]?.image || undefined,
+  path: '/music',
+}));
 const { user } = useAuth();
 const player = useMusicPlayer();
 const library = useReaderLibrary();

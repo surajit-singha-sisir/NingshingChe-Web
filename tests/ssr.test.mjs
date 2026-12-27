@@ -72,6 +72,45 @@ test('each route gets its own title, description and canonical', { skip }, async
   assert.match(contact, /<meta property="og:url" content="https:\/\/ningshingche\.com\/contact">/);
 });
 
+test('detail pages use their own loaded title, description and image', { skip }, async () => {
+  const originalFetch = globalThis.fetch;
+  const articleRow = {
+    id: 'article-1', title: 'পরীক্ষামূলক লেখা', slug: 'test', status: 'Publish',
+    image: 'https://images.example.test/article.jpg', author_image: 'https://images.example.test/author.jpg',
+    seo_description: 'লেখার নিজস্ব বর্ণনা।', sub_title: '', content: '<p>লেখার শরীর</p>',
+    author_name: 'Test Author', category_title: 'সাহিত্য', tags: [], published_date: '2026-11-27',
+    created_at: '2026-11-27T00:00:00Z',
+  };
+  const discussionRow = {
+    id: '11111111-1111-1111-1111-111111111111', title: 'ফোরামের নিজস্ব আলোচনা',
+    body: '<p>আলোচনার নিজস্ব বর্ণনা।</p>', cover_image_url: 'https://images.example.test/forum.jpg',
+    status: 'Publish', author_name: 'পাঠক', created_at: '2026-11-27T00:00:00Z',
+  };
+  globalThis.fetch = async (input) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const body = url.includes('/rest/v1/blogs') ? [articleRow]
+      : url.includes('/rest/v1/forum_discussions') ? [discussionRow] : [];
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const { doc: article } = await renderPage('/2026/11/test.kehem');
+    assert.match(article, /<title>পরীক্ষামূলক লেখা \| নিংশিং চে<\/title>/);
+    assert.ok(article.includes('content="লেখার নিজস্ব বর্ণনা।"'));
+    assert.ok(article.includes('property="og:image" content="https://images.example.test/article.jpg"'));
+
+    const { doc: author } = await renderPage('/author/Test%20Author');
+    assert.ok(author.includes('property="og:image" content="https://images.example.test/author.jpg"'));
+    assert.ok(author.includes('content="Test Author — নিংশিং চে-র লেখা।"'));
+
+    const { doc: topic } = await renderPage(`/forum/${discussionRow.id}`);
+    assert.match(topic, /<title>ফোরামের নিজস্ব আলোচনা \| নিংশিং চে<\/title>/);
+    assert.ok(topic.includes('content="আলোচনার নিজস্ব বর্ণনা।"'));
+    assert.ok(topic.includes('property="og:image" content="https://images.example.test/forum.jpg"'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('public pages have Facebook metadata and dashboards do not', { skip }, async () => {
   const { doc: publicDoc } = await renderPage('/forum');
   for (const key of ['og:title', 'og:description', 'og:type', 'og:url', 'og:site_name', 'og:locale', 'og:image', 'og:image:secure_url', 'og:image:alt', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image', 'twitter:image:alt']) {

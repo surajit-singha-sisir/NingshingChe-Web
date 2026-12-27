@@ -10,7 +10,12 @@ import { bn, img } from '../../utils';
 import type { VideoItem } from '../types';
 
 const { data, status, error, reload } = useAsync(() => api.videos());
-useMeta(() => ({ title: 'ভিডিও আর্কাইভ', path: '/videos' }));
+useMeta(() => ({
+  title: 'ভিডিও আর্কাইভ',
+  description: 'নিংশিং চে-র ভিডিও ও শিক্ষা আর্কাইভ।',
+  image: data.value?.[0]?.thumbnail || undefined,
+  path: '/videos',
+}));
 const videos = computed(() => data.value ?? []);
 const selected = ref<VideoItem | null>(null);
 </script>

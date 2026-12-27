@@ -8,7 +8,12 @@ import { useMeta } from '../composables/useMeta';
 import { bn, img } from '../../utils';
 
 const { data, status, error, reload } = useAsync(() => api.galleries());
-useMeta(() => ({ title: 'ছবি ঘর', path: '/gallery' }));
+useMeta(() => ({
+  title: 'ছবি ঘর',
+  description: 'নিংশিং চে-র ছবি ও শিল্পকর্মের সংগ্রহ।',
+  image: data.value?.[0]?.image || undefined,
+  path: '/gallery',
+}));
 const items = computed(() => data.value ?? []);
 const selected = ref<number | null>(null);
 const category = ref('');

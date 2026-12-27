@@ -7,7 +7,12 @@ import { useMeta } from '../composables/useMeta';
 import { bn, img } from '../../utils';
 
 const { data, status, error, reload } = useAsync(() => api.authors());
-useMeta(() => ({ title: 'লেখক', path: '/lekhok' }));
+useMeta(() => ({
+  title: 'লেখক',
+  description: 'নিংশিং চে-র লেখক ও তাঁদের রচনা।',
+  image: data.value?.[0]?.image || undefined,
+  path: '/lekhok',
+}));
 </script>
 
 <template>

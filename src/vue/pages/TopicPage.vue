@@ -9,12 +9,18 @@ import { initializeAuth, useAuth } from '../composables/useAuth';
 import { readerApi, type ForumDiscussionRpc, type ForumReplyRpc, type ForumThreadRpc } from '../readerApi';
 import { sanitizeHtml } from '../../sanitize';
 import { bn, img } from '../../utils';
+import { textExcerpt } from '../../meta';
 
 const route = useRoute();
 const router = useRouter();
 const id = computed(() => String(route.params.id ?? ''));
 const { data, status, error, reload } = useAsync(() => api.topic(id.value), [id]);
-useMeta(() => ({ title: data.value?.title ?? 'আলোচনা', path: route.path }));
+useMeta(() => ({
+  title: data.value?.title ?? 'আলোচনা',
+  description: data.value?.excerpt || textExcerpt(data.value?.body),
+  image: data.value?.image || thread.value?.discussion?.cover_image_url || undefined,
+  path: route.path,
+}));
 const { user } = useAuth();
 const thread = ref<ForumThreadRpc | null>(null);
 const replyBody = ref('');
