@@ -69,6 +69,13 @@ export function useMeta(source: () => Meta): void {
     setMeta('link[rel="canonical"]', 'href', head.canonical);
     setMeta('meta[name="twitter:title"]', 'content', head.title);
     setMeta('meta[name="twitter:description"]', 'content', head.description);
+    if (head.noindex) {
+      setMeta('meta[name="robots"]', 'content', 'noindex, nofollow');
+    } else {
+      // A client-side visit from a public page must not inherit a private
+      // page's noindex directive (or vice versa).
+      document.head.querySelector('meta[name="robots"]')?.remove();
+    }
     if (head.image) {
       setMeta('meta[property="og:image"]', 'content', head.image);
       setMeta('meta[name="twitter:image"]', 'content', head.image);

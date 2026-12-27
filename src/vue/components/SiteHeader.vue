@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { currentTheme, toggleTheme } from '../theme';
+import { initializeAuth, signOutReader, useAuth } from '../composables/useAuth';
 import { todayBn } from '../../utils';
 
 const router = useRouter();
@@ -9,10 +10,23 @@ const open = ref(false);
 const term = ref('');
 const theme = ref<'light' | 'dark'>('light');
 const today = ref('');
+const { user } = useAuth();
 onMounted(() => {
   theme.value = currentTheme();
   today.value = todayBn();
+  void initializeAuth();
 });
+
+async function logout(): Promise<void> {
+  open.value = false;
+  try {
+    await signOutReader();
+    await router.push('/');
+  } catch {
+    // Keep the menu usable if the network is unavailable; the profile page
+    // reports the actual authentication error.
+  }
+}
 
 const nav = computed(() => [
   { to: '/', label: 'হোম', icon: 'fa-house' },
@@ -72,6 +86,12 @@ function flip(): void {
           <label class="sr-only" for="site-search">খুঁজুন</label>
           <input id="site-search" v-model="term" class="w-28 bg-transparent text-sm text-ink outline-none placeholder:text-muted lg:w-40 xl:w-52" type="search" placeholder="খুঁজুন…" enterkeyhint="search" />
         </form>
+        <router-link v-if="user" to="/profile" class="hidden min-w-0 items-center gap-2 rounded-full border border-line bg-surface px-2 py-1.5 text-sm font-semibold text-ink2 transition hover:border-brand hover:text-brand sm:flex" aria-label="প্রোফাইল">
+          <img v-if="user.avatarUrl" :src="user.avatarUrl" alt="" class="h-8 w-8 rounded-full object-cover" referrerpolicy="no-referrer" />
+          <span v-else class="grid h-8 w-8 place-items-center rounded-full bg-soft text-brand"><i class="fa-regular fa-user" aria-hidden="true"></i></span>
+          <span class="hidden max-w-24 truncate xl:inline">{{ user.name }}</span>
+        </router-link>
+        <router-link v-else to="/login" class="nc-icon-button hidden sm:inline-grid" aria-label="লগইন"><i class="fa-regular fa-user" aria-hidden="true"></i></router-link>
         <button type="button" class="nc-icon-button" :aria-label="theme === 'dark' ? 'দিনের রঙ' : 'রাতের রঙ'" @click="flip">
           <i :class="theme === 'dark' ? 'fa-regular fa-sun' : 'fa-regular fa-moon'" aria-hidden="true"></i>
         </button>
@@ -98,6 +118,16 @@ function flip(): void {
         <div class="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
           <router-link class="rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-soft hover:text-ink" to="/about-us" @click="open = false">আমাদের কথা</router-link>
           <router-link class="rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-soft hover:text-ink" to="/contact" @click="open = false">যোগাযোগ</router-link>
+        </div>
+        <div class="mt-3 border-t border-line pt-3">
+          <router-link v-if="user" to="/profile" class="flex items-center gap-3 rounded-xl bg-soft p-3 text-ink transition hover:text-brand" @click="open = false">
+            <img v-if="user.avatarUrl" :src="user.avatarUrl" alt="" class="h-10 w-10 rounded-full object-cover" referrerpolicy="no-referrer" />
+            <span v-else class="grid h-10 w-10 place-items-center rounded-full bg-surface text-brand"><i class="fa-regular fa-user" aria-hidden="true"></i></span>
+            <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">{{ user.name }}</span><span class="block text-xs text-muted">প্রোফাইল দেখুন</span></span>
+            <i class="fa-solid fa-chevron-right text-xs text-muted" aria-hidden="true"></i>
+          </router-link>
+          <router-link v-else to="/login" class="flex items-center justify-center gap-2 rounded-xl border border-line px-4 py-3 text-sm font-semibold text-ink transition hover:border-brand hover:text-brand" @click="open = false"><i class="fa-regular fa-user" aria-hidden="true"></i> লগইন / নিবন্ধন</router-link>
+          <button v-if="user" type="button" class="mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm text-muted transition hover:bg-soft hover:text-ink" @click="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> লগআউট</button>
         </div>
       </div>
     </div>

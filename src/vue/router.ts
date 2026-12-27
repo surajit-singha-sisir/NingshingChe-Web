@@ -25,6 +25,12 @@ const routes: RouteRecordRaw[] = [
   { path: '/forum/:id', name: 'topic', component: () => import('./pages/TopicPage.vue') },
   { path: '/music', name: 'music', component: () => import('./pages/MusicPage.vue') },
   { path: '/admin', name: 'admin', component: () => import('./pages/AdminPage.vue') },
+  { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue') },
+  { path: '/register', name: 'register', component: () => import('./pages/RegisterPage.vue') },
+  { path: '/profile', name: 'profile', component: () => import('./pages/ProfilePage.vue') },
+  { path: '/forgot-password', name: 'forgot-password', component: () => import('./pages/ForgotPasswordPage.vue') },
+  { path: '/reset-password', name: 'reset-password', component: () => import('./pages/ResetPasswordPage.vue') },
+  { path: '/auth/callback', name: 'auth-callback', component: () => import('./pages/AuthCallbackPage.vue') },
   { path: '/:year(\\d{4})/:month(\\d{2})/:slug', name: 'article', component: () => import('./pages/ArticlePage.vue') },
   { path: '/about-us', name: 'about', component: () => import('./pages/StaticPage.vue'), props: { source: 'about' } },
   { path: '/contact', name: 'contact', component: () => import('./pages/StaticPage.vue'), props: { source: 'contact' } },
@@ -32,12 +38,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/blog_submission', name: 'submit', component: () => import('./pages/StaticPage.vue'), props: { source: 'submit' } },
   { path: '/privacy-policy', name: 'privacy', component: () => import('./pages/StaticPage.vue'), props: { source: 'privacy' } },
   { path: '/delete-account', name: 'delete-account', component: () => import('./pages/StaticPage.vue'), props: { source: 'delete-account' } },
-  // Reader accounts are gone — readers browse anonymously now — so the old
-  // account and media-adding pages send people to the staff console instead of
-  // dead-ending on a 404. Bookmarks and search results keep working.
-  { path: '/login', redirect: '/admin' },
-  { path: '/register', redirect: '/admin' },
-  { path: '/profile', redirect: '/admin' },
+  // Staff-only media tools stay in the console. Reader account pages above are
+  // independent of the staff bearer-token login.
   { path: '/my-dashboard', redirect: '/admin' },
   { path: '/add-music', redirect: '/admin' },
   { path: '/add-book', redirect: '/admin' },

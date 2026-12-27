@@ -110,7 +110,7 @@ export async function publicRoutes(): Promise<string[]> {
   const fixed = [
     '/', '/recent', '/featured', '/lekhok', '/pdf', '/forum', '/music',
     '/about-us', '/contact', '/social-activities', '/blog_submission', '/privacy-policy', '/delete-account',
-    '/search',
+    '/search', '/login', '/register', '/profile', '/forgot-password', '/reset-password', '/auth/callback',
   ];
   const urls = new Set<string>(fixed);
 
