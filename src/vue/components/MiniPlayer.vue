@@ -11,7 +11,7 @@ function onSeek(event: Event): void {
 </script>
 
 <template>
-  <aside v-if="player.current.value" class="fixed inset-x-0 bottom-16 z-[65] border-t border-line bg-surface/95 px-3 py-2 shadow-[0_-8px_30px_rgba(23,27,46,0.12)] backdrop-blur md:bottom-0 md:px-6" aria-label="এখন বাজছে">
+  <aside v-if="player.current.value" class="fixed inset-x-0 bottom-[calc(4rem_+_1px_+_env(safe-area-inset-bottom))] z-[75] border-t border-line bg-surface/95 px-3 py-2 shadow-[0_-8px_30px_rgba(23,27,46,0.12)] backdrop-blur md:bottom-0 md:px-6" aria-label="এখন বাজছে">
     <div class="mx-auto max-w-shell">
       <div class="flex items-center gap-2">
         <router-link to="/music" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand" aria-label="সম্পূর্ণ মিউজিক প্লেয়ার খুলুন">
