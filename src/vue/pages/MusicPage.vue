@@ -73,52 +73,55 @@ onBeforeUnmount(() => { audio.value?.pause(); });
 </script>
 
 <template>
-  <div class="container page--gap">
-    <header class="list-head">
-      <h1 class="section-title"><i class="fa-solid fa-music" aria-hidden="true"></i> সঙ্গীত</h1>
-      <p class="text-faint">বিষ্ণুপ্রিয়া মণিপুরি গান — শুনুন, খুঁজুন, সংগ্রহ করুন</p>
+  <div class="nc-container nc-page">
+    <header class="mb-6 grid gap-2">
+      <h1 class="nc-heading"><i class="fa-solid fa-music mr-2 text-brand" aria-hidden="true"></i>সঙ্গীত</h1>
+      <p class="nc-subheading">বিষ্ণুপ্রিয়া মণিপুরি গান — শুনুন, খুঁজুন, সংগ্রহ করুন</p>
     </header>
 
     <AsyncState :status="status" :error="error" variant="player" @retry="reload">
-      <div class="player card">
-        <div class="player__now">
-          <img v-if="current?.image" :src="img(current.image, 200)" :alt="current.title" width="72" height="72" />
-          <span v-else class="media media--empty"><i class="fa-solid fa-music" aria-hidden="true"></i></span>
-          <div>
-            <p class="player__title">{{ current?.title || 'একটি গান বেছে নিন' }}</p>
-            <p class="player__artist">{{ current?.artist || `${bn(tracks.length)} টি গান` }}</p>
+      <div class="nc-panel mb-6 grid gap-4 p-4 sm:p-5">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex min-w-0 items-center gap-3">
+            <img v-if="current?.image" class="h-16 w-16 shrink-0 rounded-xl object-cover" :src="img(current.image, 200)" :alt="current.title" width="72" height="72" />
+            <span v-else class="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-soft text-xl text-brand"><i class="fa-solid fa-music" aria-hidden="true"></i></span>
+            <div class="min-w-0">
+              <p class="truncate font-bold text-ink">{{ current?.title || 'একটি গান বেছে নিন' }}</p>
+              <p class="truncate text-sm text-muted">{{ current?.artist || `${bn(tracks.length)} টি গান` }}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" class="nc-icon-button" aria-label="আগের গান" @click="step(-1)"><i class="fa-solid fa-backward-step" aria-hidden="true"></i></button>
+            <button type="button" class="grid h-12 w-12 place-items-center rounded-full bg-brand text-accentink transition hover:bg-saffron hover:text-white" :aria-label="playing ? 'বিরতি' : 'চালান'" @click="toggle">
+              <i :class="playing ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="nc-icon-button" aria-label="পরের গান" @click="step(1)"><i class="fa-solid fa-forward-step" aria-hidden="true"></i></button>
           </div>
         </div>
-        <div class="player__controls">
-          <button type="button" class="icon-btn icon-btn--plain" aria-label="আগের গান" @click="step(-1)"><i class="fa-solid fa-backward-step" aria-hidden="true"></i></button>
-          <button type="button" class="icon-btn player__play" :aria-label="playing ? 'বিরতি' : 'চালান'" @click="toggle">
-            <i :class="playing ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i>
-          </button>
-          <button type="button" class="icon-btn icon-btn--plain" aria-label="পরের গান" @click="step(1)"><i class="fa-solid fa-forward-step" aria-hidden="true"></i></button>
-        </div>
-        <div class="player__seek">
-          <span>{{ clock(position) }}</span>
-          <input type="range" min="0" :max="duration || 0" step="1" :value="position" aria-label="গানের অবস্থান" @input="seek" />
-          <span>{{ clock(duration) }}</span>
-          <input class="player__volume" type="range" min="0" max="1" step="0.05" :value="volume" aria-label="শব্দ" @input="changeVolume" />
+        <div class="flex items-center gap-3 text-xs text-muted">
+          <span class="w-10 text-right">{{ clock(position) }}</span>
+          <input class="min-w-0 flex-1 accent-[#c96a12]" type="range" min="0" :max="duration || 0" step="1" :value="position" aria-label="গানের অবস্থান" @input="seek" />
+          <span class="w-10">{{ clock(duration) }}</span>
+          <input class="hidden w-24 accent-[#c96a12] sm:block" type="range" min="0" max="1" step="0.05" :value="volume" aria-label="শব্দ" @input="changeVolume" />
         </div>
         <audio ref="audio" preload="none"></audio>
       </div>
 
-      <ul class="rows">
-        <li v-for="track in tracks" :key="track.id" class="row row--track" :class="{ 'is-active': current?.id === track.id }">
-          <button type="button" class="row__play" :aria-label="`${track.title} চালান`" @click="play(track)">
+      <ul class="grid gap-3">
+        <li v-for="track in tracks" :key="track.id" :class="['flex items-center gap-3 rounded-2xl border p-3 transition sm:p-4', current?.id === track.id ? 'border-brand bg-soft' : 'border-line bg-surface']">
+          <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line text-ink transition hover:border-brand hover:text-brand" :aria-label="`${track.title} চালান`" @click="play(track)">
             <i :class="current?.id === track.id && playing ? 'fa-solid fa-pause' : 'fa-solid fa-play'" aria-hidden="true"></i>
           </button>
-          <div class="row__media">
-            <img v-if="track.image" :src="img(track.image, 120)" :alt="track.title" loading="lazy" width="56" height="56" />
+          <div class="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-soft">
+            <img v-if="track.image" class="h-full w-full object-cover" :src="img(track.image, 120)" :alt="track.title" loading="lazy" width="56" height="56" />
+            <span v-else class="grid h-full place-items-center text-brand"><i class="fa-solid fa-music" aria-hidden="true"></i></span>
           </div>
-          <div>
-            <p class="row__title">{{ track.title }}</p>
-            <p class="row__meta">
+          <div class="min-w-0 flex-1">
+            <p class="truncate font-bold text-ink">{{ track.title }}</p>
+            <p class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
               <span>{{ track.artist || 'অজানা শিল্পী' }}</span>
               <span v-if="track.duration">{{ clock(track.duration) }}</span>
-              <span v-if="track.loves"><i class="fa-solid fa-heart" aria-hidden="true"></i> {{ bn(track.loves) }}</span>
+              <span v-if="track.loves"><i class="fa-solid fa-heart mr-1 text-saffron" aria-hidden="true"></i>{{ bn(track.loves) }}</span>
             </p>
           </div>
         </li>

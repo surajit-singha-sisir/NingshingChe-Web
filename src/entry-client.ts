@@ -2,6 +2,7 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/vue.css';
+import './styles/tailwind.css';
 
 import { createApp, createSSRApp } from 'vue';
 import { createWebHistory } from 'vue-router';
@@ -45,4 +46,8 @@ if (import.meta.env.VITE_STATIC_HOST === '1') {
 }
 
 app.use(router);
-void app.mount('#app');
+// Wait for the initial navigation before hydrating. Otherwise RouterLink can
+// render active classes on the server but not in the first client render.
+void router.isReady().then(() => {
+  app.mount('#app');
+});

@@ -15,10 +15,10 @@ defineEmits<{ retry: [] }>();
     <Skeleton :variant="variant" />
   </div>
 
-  <div v-else-if="status === 'error'" class="empty" role="alert">
-    <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+  <div v-else-if="status === 'error'" class="nc-empty" role="alert">
+    <i class="fa-solid fa-triangle-exclamation text-2xl text-brand" aria-hidden="true"></i>
     <p>{{ error || 'কিছু একটা ভুল হয়েছে।' }}</p>
-    <button type="button" class="btn btn--ghost" @click="$emit('retry')"><i class="fa-solid fa-rotate" aria-hidden="true"></i> আবার চেষ্টা করুন</button>
+    <button type="button" class="nc-btn-secondary" @click="$emit('retry')"><i class="fa-solid fa-rotate" aria-hidden="true"></i> আবার চেষ্টা করুন</button>
   </div>
 
   <slot v-else />

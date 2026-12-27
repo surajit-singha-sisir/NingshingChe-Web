@@ -53,24 +53,24 @@ watch(() => props.name, () => { page.value = 1; void reload(); });
 </script>
 
 <template>
-  <div class="container page--gap">
-    <header class="list-head">
-      <h1 class="section-title">{{ heading }}</h1>
-      <p v-if="data" class="text-faint">{{ bn(data.total) }} টি লেখা</p>
+  <div class="nc-container nc-page">
+    <header class="mb-6 grid gap-2">
+      <h1 class="nc-heading">{{ heading }}</h1>
+      <p v-if="data" class="nc-subheading">{{ bn(data.total) }} টি লেখা</p>
     </header>
 
     <AsyncState :status="status" :error="error" variant="cards" @retry="reload">
-      <div v-if="data?.items?.length" class="grid grid--cards">
+      <div v-if="data?.items?.length" class="nc-grid-cards">
         <ArticleCard v-for="article in data.items" :key="article.id" :article="article" />
       </div>
-      <p v-else class="empty"><i class="fa-regular fa-folder-open" aria-hidden="true"></i> এখানে এখনো কিছু নেই।</p>
+      <p v-else class="nc-empty"><i class="fa-regular fa-folder-open text-2xl" aria-hidden="true"></i><span>এখানে এখনো কিছু নেই।</span></p>
 
-      <nav v-if="data && data.pages > 1" class="pagination" aria-label="পৃষ্ঠা">
-        <button type="button" class="btn btn--ghost btn--sm" :disabled="page <= 1" @click="page = Math.max(1, page - 1)">
+      <nav v-if="data && data.pages > 1" class="mt-8 flex flex-wrap items-center justify-center gap-3" aria-label="পৃষ্ঠা">
+        <button type="button" class="nc-btn-secondary disabled:pointer-events-none disabled:opacity-50" :disabled="page <= 1" @click="page = Math.max(1, page - 1)">
           <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> আগের
         </button>
-        <span>পৃষ্ঠা {{ bn(page) }} / {{ bn(data.pages) }}</span>
-        <button type="button" class="btn btn--ghost btn--sm" :disabled="page >= data.pages" @click="page = Math.min(data.pages, page + 1)">
+        <span class="text-sm text-muted">পৃষ্ঠা {{ bn(page) }} / {{ bn(data.pages) }}</span>
+        <button type="button" class="nc-btn-secondary disabled:pointer-events-none disabled:opacity-50" :disabled="page >= data.pages" @click="page = Math.min(data.pages, page + 1)">
           পরের <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
         </button>
       </nav>
