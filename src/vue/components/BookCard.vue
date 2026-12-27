@@ -14,6 +14,5 @@ defineProps<{ book: Book }>();
     <h3 class="mt-3 line-clamp-2 text-sm font-bold leading-6 text-ink sm:text-base"><router-link class="transition hover:text-link" :to="`/read_pdf/${book.id}`">{{ book.title }}</router-link></h3>
     <p v-if="book.author" class="mt-1 line-clamp-1 text-xs text-muted">{{ book.author }}</p>
     <p v-if="book.published" class="mt-1 text-xs text-muted">{{ book.published }}</p>
-    <router-link class="mt-auto inline-flex min-h-10 items-center justify-center gap-2 pt-3 text-sm font-semibold text-brand transition hover:underline" :to="`/read_pdf/${book.id}`"><i class="fa-solid fa-book-open" aria-hidden="true"></i> পড়ুন</router-link>
   </article>
 </template>

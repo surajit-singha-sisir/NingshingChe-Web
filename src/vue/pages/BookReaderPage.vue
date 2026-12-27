@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import AsyncState from '../components/AsyncState.vue';
+import PdfFlipbook from '../components/PdfFlipbook.vue';
 import { api, mapLoaded } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
@@ -41,7 +42,7 @@ function downloaded(): void { toast('ব্রাউজারের ডাউন
           </div>
           <p class="text-xs text-muted">{{ book.pages ? `${bn(book.pages)} পৃষ্ঠা · ` : '' }}{{ book.published }}</p>
         </header>
-        <div v-if="book.file" class="overflow-hidden rounded-2xl border border-line bg-surface"><iframe class="h-[70vh] min-h-[480px] w-full border-0" :src="book.file" :title="book.title" loading="lazy"></iframe></div>
+        <PdfFlipbook v-if="book.file" :src="book.file" :title="book.title" />
         <p v-else class="nc-empty"><i class="fa-solid fa-file-pdf text-2xl" aria-hidden="true"></i> এই বইয়ের ফাইল এখনো যুক্ত হয়নি।</p>
         <p v-if="book.description" class="mt-5 rounded-xl bg-soft p-4 text-sm leading-7 text-ink2">{{ book.description }}</p>
       </template>
