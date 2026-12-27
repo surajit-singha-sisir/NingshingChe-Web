@@ -243,6 +243,18 @@
   overflow-wrap: anywhere;
 }
 
+/* The article reading view uses the requested wider column without changing
+   other article-like pages. Reader font scaling still applies on top of this. */
+.article-reading {
+  width: 80%;
+  max-width: none;
+}
+
+.article-reading .article__body {
+  max-width: none;
+  font-size: calc(1.125rem * var(--reader-font-scale));
+}
+
 .article__body p {
   margin-bottom: 1em;
 }

@@ -129,7 +129,7 @@ async function removeComment(comment: Comment): Promise<void> {
 <template>
   <div class="nc-container nc-page">
     <AsyncState :status="status" :error="error" variant="article" @retry="reload">
-      <article v-if="loaded && data" class="mx-auto max-w-[78ch]">
+      <article v-if="loaded && data" class="article-reading mx-auto">
         <header class="mb-6 grid gap-3">
           <router-link v-if="data.category" class="w-fit text-xs font-bold uppercase tracking-wider text-brand" :to="`/category/${encodeURIComponent(data.category)}`">{{ data.category }}</router-link>
           <h1 class="text-3xl font-extrabold leading-tight text-ink sm:text-4xl lg:text-5xl">{{ data.title }}</h1>
@@ -148,7 +148,7 @@ async function removeComment(comment: Comment): Promise<void> {
         <div v-if="data.tags.length" class="mt-6 flex flex-wrap gap-2"><router-link v-for="tag in data.tags" :key="tag" class="nc-chip" :to="`/tag/${encodeURIComponent(tag)}`">#{{ tag }}</router-link></div>
       </article>
 
-      <section v-if="loaded" class="mx-auto mt-10 max-w-[78ch] border-t border-line pt-8">
+      <section v-if="loaded" class="article-reading mx-auto mt-10 border-t border-line pt-8">
         <h2 class="mb-5 text-2xl font-bold text-ink"><i class="fa-regular fa-comments mr-2 text-brand" aria-hidden="true"></i>মন্তব্য ({{ bn(comments.length) }})</h2>
         <form class="mb-6 rounded-2xl border border-line bg-surface p-4" @submit.prevent="submitComment">
           <label for="article-comment" class="text-sm font-semibold text-ink">আপনার মন্তব্য</label>
