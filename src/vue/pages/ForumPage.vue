@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import AsyncState from '../components/AsyncState.vue';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
@@ -76,17 +77,17 @@ onMounted(() => { void initializeAuth(); });
 
     <AsyncState :status="status" :error="error" variant="forum" @retry="reload">
       <div class="mb-5 grid gap-3 sm:grid-cols-3"><div class="rounded-xl bg-soft p-4"><p class="text-2xl font-bold text-brand">{{ bn(discussions.length) }}</p><p class="text-sm text-muted">আলোচনা</p></div><div class="rounded-xl bg-soft p-4"><p class="text-2xl font-bold text-brand">{{ bn(discussions.reduce((sum, topic) => sum + topic.replies, 0)) }}</p><p class="text-sm text-muted">উত্তর</p></div><div class="rounded-xl bg-soft p-4"><p class="text-2xl font-bold text-brand">{{ bn(categories.length) }}</p><p class="text-sm text-muted">বিভাগ</p></div></div>
-      <div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center"><label class="flex min-h-11 flex-1 items-center gap-2 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-brand"><i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i><span class="sr-only">ফোরাম খুঁজুন</span><input v-model="query" type="search" class="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none" placeholder="আলোচনা খুঁজুন…" /></label><div class="flex gap-2 overflow-x-auto"><button v-for="item in orders" :key="item.id" type="button" :class="['rounded-full px-4 py-2 text-sm font-semibold', order === item.id ? 'bg-brand text-accentink' : 'bg-soft text-ink2']" @click="order = item.id">{{ item.label }}</button></div></div>
+      <div class="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center"><label class="flex min-h-11 flex-1 items-center gap-2 rounded-full border border-line bg-surface px-4 text-muted focus-within:border-brand"><i class="fa-solid fa-magnifying-glass text-xs" aria-hidden="true"></i><span class="sr-only">ফোরাম খুঁজুন</span><input v-model="query" type="search" class="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none" placeholder="আলোচনা খুঁজুন…" /></label><div class="no-scrollbar flex gap-2 overflow-x-auto"><button v-for="item in orders" :key="item.id" type="button" :class="['rounded-full px-4 py-2 text-sm font-semibold', order === item.id ? 'bg-brand text-accentink' : 'bg-soft text-ink2']" @click="order = item.id">{{ item.label }}</button></div></div>
       <div class="mb-6 flex flex-wrap gap-2"><button type="button" :class="['rounded-full px-4 py-2 text-sm font-semibold', !category ? 'bg-brand text-accentink' : 'bg-soft text-ink2']" @click="category = ''">সব বিভাগ</button><button v-for="item in categories" :key="item.id" type="button" :class="['rounded-full px-4 py-2 text-sm font-semibold', category === item.id ? 'bg-brand text-accentink' : 'bg-soft text-ink2']" @click="category = item.id">{{ item.title }}<i v-if="item.locked" class="fa-solid fa-lock ml-2 text-xs" aria-hidden="true"></i></button></div>
 
-      <ul v-if="filtered.length" class="grid gap-4">
-        <li v-for="topic in filtered" :key="topic.id" class="rounded-2xl border border-line bg-surface p-4 transition hover:border-brand sm:p-5">
+      <InlineCarousel v-if="filtered.length" :items="filtered" label="ফোরাম আলোচনা" :max-slides="2">
+        <article v-for="topic in filtered" :key="topic.id" class="swiper-slide rounded-2xl border border-line bg-surface p-4 transition hover:border-brand sm:p-5">
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted"><span class="rounded-full bg-soft px-3 py-1 font-semibold text-brand">{{ categoryName(topic.categoryId) }}</span><span v-if="topic.official" class="inline-flex items-center gap-1 text-brand"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> সরকারি</span></div>
           <router-link class="mt-3 block text-xl font-bold leading-8 text-ink transition hover:text-link" :to="`/forum/${topic.id}`">{{ topic.title }}</router-link>
           <p class="mt-2 line-clamp-2 text-sm leading-6 text-muted">{{ topic.excerpt }}</p>
           <p class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"><span>{{ topic.author }}</span><span><i class="fa-regular fa-comment mr-1" aria-hidden="true"></i>{{ bn(topic.replies) }} উত্তর</span><span><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i>{{ bn(topic.views) }}</span></p>
-        </li>
-      </ul>
+        </article>
+      </InlineCarousel>
       <p v-else class="nc-empty"><i class="fa-regular fa-comments text-2xl" aria-hidden="true"></i><span>এই অনুসন্ধানে কোনো আলোচনা নেই।</span></p>
     </AsyncState>
   </div>

@@ -5,11 +5,12 @@ import { A11y, Keyboard, Navigation } from 'swiper/modules';
 import 'swiper/css';
 
 const props = withDefaults(defineProps<{
-  items: unknown[];
+  items?: unknown[];
   label: string;
   maxSlides?: number;
   spaceBetween?: number;
 }>(), {
+  items: () => [],
   maxSlides: 5,
   spaceBetween: 12,
 });
@@ -25,7 +26,7 @@ function initialize(): void {
   const maxSlides = Math.max(1, props.maxSlides);
   instance = new Swiper(host.value, {
     modules: [A11y, Keyboard, Navigation],
-    slidesPerView: 1.15,
+    slidesPerView: Math.min(1.15, maxSlides),
     spaceBetween: props.spaceBetween,
     breakpoints: {
       480: { slidesPerView: Math.min(2.2, maxSlides), spaceBetween: props.spaceBetween },

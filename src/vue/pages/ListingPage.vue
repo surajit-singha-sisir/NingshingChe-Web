@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AsyncState from '../components/AsyncState.vue';
 import ArticleCard from '../components/ArticleCard.vue';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
@@ -62,9 +63,9 @@ watch([() => props.name, () => props.year], () => { page.value = 1; void reload(
     </header>
 
     <AsyncState :status="status" :error="error" variant="cards" @retry="reload">
-      <div v-if="data?.items?.length" class="nc-grid-cards">
-        <ArticleCard v-for="article in data.items" :key="article.id" :article="article" />
-      </div>
+      <InlineCarousel v-if="data?.items?.length" :items="data.items" label="লেখা" :max-slides="3">
+        <ArticleCard v-for="article in data.items" :key="article.id" :article="article" class="swiper-slide" />
+      </InlineCarousel>
       <p v-else class="nc-empty"><i class="fa-regular fa-folder-open text-2xl" aria-hidden="true"></i><span>এখানে এখনো কিছু নেই।</span></p>
 
       <nav v-if="data && data.pages > 1" class="mt-8 flex flex-wrap items-center justify-center gap-3" aria-label="পৃষ্ঠা">

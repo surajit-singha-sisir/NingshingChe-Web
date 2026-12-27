@@ -4,17 +4,17 @@ import AsyncState from '../components/AsyncState.vue';
 import ArticleCard from '../components/ArticleCard.vue';
 import ArticleRow from '../components/ArticleRow.vue';
 import BookCard from '../components/BookCard.vue';
+import CassetteTrackCard from '../components/CassetteTrackCard.vue';
 import HeroSlider from '../components/HeroSlider.vue';
 import InlineCarousel from '../components/InlineCarousel.vue';
 import SectionHead from '../components/SectionHead.vue';
-import TrackRow from '../components/TrackRow.vue';
 import VideoDialog from '../components/VideoDialog.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
 import { initializeAuth, useAuth } from '../composables/useAuth';
 import { readerApi, type ContributorRpc, type ForumDiscussionRpc } from '../readerApi';
-import { initializeMusicPlayer, useMusicPlayer } from '../composables/useMusicPlayer';
+import { initializeMusicPlayer } from '../composables/useMusicPlayer';
 import { useReaderLibrary } from '../composables/useReaderLibrary';
 import { bn, img } from '../../utils';
 import type { Book, Track, VideoItem } from '../types';
@@ -22,12 +22,12 @@ import type { Book, Track, VideoItem } from '../types';
 const { data, status, error, reload } = useAsync(() => api.home());
 useMeta(() => ({ title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ', path: '/' }));
 const { user } = useAuth();
-const player = useMusicPlayer();
 const library = useReaderLibrary();
 
 const sliders = computed(() => data.value?.sliders ?? []);
 const featured = computed(() => data.value?.featured ?? []);
 const latest = computed(() => data.value?.latest ?? []);
+const latestItems = computed(() => latest.value.slice(0, 5));
 const special = computed(() => data.value?.special ?? []);
 const categories = computed(() => data.value?.categories ?? []);
 const authors = computed(() => data.value?.authors ?? []);
@@ -83,11 +83,11 @@ async function loadReaderSections(): Promise<void> {
   if (!user.value) { forumLatest.value = []; contributors.value = []; return; }
   const [forum, board] = await Promise.allSettled([
     readerApi.forumOverview(5, 'recent'),
-    readerApi.contributors(8),
+    readerApi.contributors(5),
   ]);
   if (forum.status === 'fulfilled') forumLatest.value = forum.value?.latest ?? [];
   if (board.status === 'fulfilled') {
-    contributors.value = board.value?.contributors ?? [];
+    contributors.value = (board.value?.contributors ?? []).slice(0, 5);
     contributorMonth.value = board.value?.month_key ?? '';
   }
   if (forum.status === 'rejected' && board.status === 'rejected') readerError.value = 'পাঠকের অংশ এখন লোড হচ্ছে না।';
@@ -111,46 +111,48 @@ function loveTrack(track: Track): void {
 
       <section v-if="user && forumLatest.length" class="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <SectionHead title="সাম্প্রতিক আলোচনা" icon="fa-comments" more="/forum" />
-        <div class="grid gap-3 md:grid-cols-2">
-          <router-link v-for="discussion in forumLatest" :key="discussion.id" :to="discussionPath(discussion)" class="rounded-xl border border-line p-4 transition hover:border-brand hover:bg-soft/50">
+        <InlineCarousel :items="forumLatest" label="সাম্প্রতিক আলোচনা" :max-slides="2">
+          <router-link v-for="discussion in forumLatest" :key="discussion.id" :to="discussionPath(discussion)" class="swiper-slide rounded-xl border border-line p-4 transition hover:border-brand hover:bg-soft/50">
             <p class="flex items-center gap-2 font-bold text-ink"><i v-if="discussion.is_official" class="fa-solid fa-circle-check text-brand" aria-hidden="true"></i>{{ discussionTitle(discussion) }}</p>
             <p class="mt-2 line-clamp-2 text-sm leading-6 text-muted">{{ discussion.excerpt }}</p>
             <p class="mt-2 text-xs text-muted">{{ discussion.author_name || 'পাঠক' }} · {{ bn(discussion.replies_count || 0) }} উত্তর</p>
           </router-link>
-        </div>
+        </InlineCarousel>
       </section>
 
       <section v-if="categories.length" class="mt-8">
         <SectionHead title="বিভাগ" icon="fa-layer-group" more="/explore?tab=categories" />
-        <div class="flex gap-3 overflow-x-auto pb-3">
-          <router-link v-for="category in categories" :key="category.name" :to="categoryPath(category.name)" class="group w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-surface transition hover:border-brand">
+        <InlineCarousel :items="categories" label="বিভাগ" :max-slides="6">
+          <router-link v-for="category in categories" :key="category.name" :to="categoryPath(category.name)" class="swiper-slide group overflow-hidden rounded-xl border border-line bg-surface transition hover:border-brand">
             <div class="aspect-[16/9] bg-soft">
               <img v-if="categoryImage(category.name)" :src="img(categoryImage(category.name), 300)" alt="" class="h-full w-full object-cover" loading="lazy" />
               <span v-else class="grid h-full place-items-center text-2xl text-brand"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
             </div>
             <div class="p-3"><p class="truncate text-sm font-bold text-ink group-hover:text-brand">{{ category.name }}</p><p class="mt-1 text-xs text-muted">{{ bn(category.count) }} লেখা</p></div>
           </router-link>
-        </div>
+        </InlineCarousel>
       </section>
 
       <section v-if="featured.length" class="mt-8">
         <SectionHead title="ফিচার্ড" icon="fa-star" more="/featured" />
-        <div class="flex gap-4 overflow-x-auto pb-3">
-          <div v-for="article in featured" :key="article.id" class="w-[85vw] max-w-sm shrink-0 sm:w-80"><ArticleCard :article="article" size="compact" /></div>
-        </div>
+        <InlineCarousel :items="featured" label="ফিচার্ড" :max-slides="3">
+          <ArticleCard v-for="article in featured" :key="article.id" :article="article" size="compact" class="swiper-slide" />
+        </InlineCarousel>
       </section>
 
       <section v-if="latest.length" class="mt-8">
         <SectionHead title="সাম্প্রতিক" icon="fa-clock" more="/recent" />
-        <ArticleRow v-for="article in latest.slice(0, 5)" :key="article.id" :article="article" />
+        <InlineCarousel :items="latestItems" label="সাম্প্রতিক" :max-slides="3">
+          <ArticleCard v-for="article in latestItems" :key="article.id" :article="article" size="compact" class="swiper-slide" />
+        </InlineCarousel>
       </section>
       <p v-else class="nc-empty mt-8">এখনো কোনো প্রবন্ধ প্রকাশিত হয়নি।</p>
 
       <section v-if="special.length" class="mt-8">
         <SectionHead title="বিশেষ নির্বাচন" icon="fa-bookmark" more="/featured" />
-        <div class="grid gap-3 md:grid-cols-2">
-          <ArticleRow v-for="(article, index) in special" :key="article.id" :article="article" :index="index" />
-        </div>
+        <InlineCarousel :items="special" label="বিশেষ নির্বাচন" :max-slides="2">
+          <ArticleRow v-for="(article, index) in special" :key="article.id" :article="article" :index="index" class="swiper-slide" />
+        </InlineCarousel>
       </section>
 
       <section v-if="galleries.length" class="mt-8">
@@ -197,22 +199,20 @@ function loveTrack(track: Track): void {
       <section v-if="music.length" class="mt-8">
         <SectionHead title="সঙ্গীত" icon="fa-music" more="/music" />
         <InlineCarousel :items="musicItems" label="সঙ্গীত" :max-slides="2">
-          <ul v-for="track in musicItems" :key="track.id" class="swiper-slide m-0 list-none p-0 [&>li]:h-full">
-            <TrackRow :track="track" :tracks="music" :loved="library.isLoved(track.id)" @love="loveTrack" />
-          </ul>
+          <CassetteTrackCard v-for="track in musicItems" :key="track.id" :track="track" :tracks="music" :loved="library.isLoved(track.id)" class="swiper-slide" @love="loveTrack" />
         </InlineCarousel>
       </section>
 
       <section v-if="user && (contributors.length || readerError)" class="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-5">
         <SectionHead title="সেরা অবদানকারী" :subtitle="contributorMonth" icon="fa-award" more="/contributors" />
-        <div v-if="contributors.length" class="grid gap-2 sm:grid-cols-2">
-          <router-link v-for="contributor in contributors" :key="contributor.user_id" :to="`/reader/${contributor.user_id}`" class="flex items-center gap-3 rounded-xl p-3 transition hover:bg-soft">
+        <InlineCarousel v-if="contributors.length" :items="contributors" label="সেরা অবদানকারী" :max-slides="2">
+          <router-link v-for="contributor in contributors" :key="contributor.user_id" :to="`/reader/${contributor.user_id}`" class="swiper-slide flex items-center gap-3 rounded-xl p-3 transition hover:bg-soft">
             <img v-if="contributor.avatar_url" :src="contributor.avatar_url" alt="" class="h-11 w-11 rounded-full object-cover" referrerpolicy="no-referrer" />
             <span v-else class="grid h-11 w-11 place-items-center rounded-full bg-soft font-bold text-brand">{{ (contributor.name || 'প').charAt(0) }}</span>
             <span class="min-w-0 flex-1"><span class="block truncate font-bold text-ink">{{ contributor.name || 'পাঠক' }}</span><span class="text-xs text-muted">{{ bn(contributor.articles || 0) }} লেখা · {{ bn(contributor.songs || 0) }} গান</span></span>
             <span class="rounded-full bg-soft px-3 py-1 text-xs font-bold text-brand">{{ bn(contributor.points || 0) }} পয়েন্ট</span>
           </router-link>
-        </div>
+        </InlineCarousel>
         <p v-else class="text-sm text-muted">{{ readerError }}</p>
       </section>
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import AsyncState from '../components/AsyncState.vue';
-import TrackRow from '../components/TrackRow.vue';
+import CassetteTrackCard from '../components/CassetteTrackCard.vue';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import AdvancedMusicPlayer from '../components/AdvancedMusicPlayer.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
@@ -46,6 +47,24 @@ const visibleTracks = computed(() => {
 });
 const lovedTracks = computed(() => tracks.value.filter((track) => library.isLoved(track.id)));
 const queuedTracks = computed(() => player.queue.value);
+const playlistPanels = computed(() => [
+  {
+    id: 'loved',
+    title: 'পছন্দের প্লেলিস্ট',
+    description: 'এই ব্রাউজারে সংরক্ষিত',
+    tracks: lovedTracks.value,
+    action: 'প্লেলিস্ট চালান',
+    icon: 'fa-play',
+  },
+  {
+    id: 'queue',
+    title: 'বর্তমান সারি',
+    description: 'ব্রাউজারে মনে রাখা হয়',
+    tracks: queuedTracks.value,
+    action: 'সারি খুলুন',
+    icon: 'fa-list-ol',
+  },
+]);
 
 function selectTab(id: string): void { tab.value = id; facet.value = ''; }
 function play(track: Track): void {
@@ -110,7 +129,7 @@ onMounted(() => {
       </label>
       <span class="text-xs text-muted">{{ bn(visibleTracks.length) }} টি গান</span>
     </div>
-    <div class="mb-6 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="সঙ্গীতের বিভাগ">
+    <div class="no-scrollbar mb-6 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="সঙ্গীতের বিভাগ">
       <button v-for="item in tabs" :key="item.id" type="button" role="tab" :aria-selected="tab === item.id" :class="['min-h-10 shrink-0 rounded-full border px-4 text-sm font-semibold transition', tab === item.id ? 'border-brand bg-brand text-accentink' : 'border-line bg-surface text-ink2 hover:border-brand']" @click="selectTab(item.id)">{{ item.label }}</button>
     </div>
 
@@ -120,9 +139,9 @@ onMounted(() => {
     </div>
 
     <AsyncState :status="status" :error="error" variant="music" @retry="reload">
-      <ul v-if="visibleTracks.length" class="grid gap-3 lg:grid-cols-2">
-        <TrackRow v-for="track in visibleTracks" :key="track.id" :track="track" :tracks="visibleTracks" :loved="library.isLoved(track.id)" show-download :cached="offlineIds.includes(track.id)" @love="loveTrack" @download="downloadTrack" />
-      </ul>
+      <InlineCarousel v-if="visibleTracks.length" :items="visibleTracks" label="সঙ্গীত" :max-slides="2">
+        <CassetteTrackCard v-for="track in visibleTracks" :key="track.id" :track="track" :tracks="visibleTracks" :loved="library.isLoved(track.id)" show-download :cached="offlineIds.includes(track.id)" class="swiper-slide" @love="loveTrack" @download="downloadTrack" />
+      </InlineCarousel>
       <div v-else class="nc-empty">
         <i class="fa-solid fa-music text-3xl text-brand" aria-hidden="true"></i>
         <p v-if="tab === 'offline'">এখনো কোনো গান অফলাইনে সংরক্ষণ করা হয়নি। গানের পাশে ডাউনলোড আইকনে চাপুন।</p>
@@ -131,9 +150,12 @@ onMounted(() => {
       </div>
     </AsyncState>
 
-    <section v-if="tab === 'playlists'" class="mt-8 grid gap-4 md:grid-cols-2">
-      <div class="rounded-2xl border border-line bg-surface p-5"><h2 class="text-xl font-bold text-ink">পছন্দের প্লেলিস্ট</h2><p class="mt-2 text-sm text-muted">{{ bn(lovedTracks.length) }} টি গান · এই ব্রাউজারে সংরক্ষিত</p><button type="button" class="nc-btn-primary mt-4" :disabled="!lovedTracks.length" @click="lovedTracks[0] && play(lovedTracks[0])"><i class="fa-solid fa-play" aria-hidden="true"></i> প্লেলিস্ট চালান</button></div>
-      <div class="rounded-2xl border border-line bg-surface p-5"><h2 class="text-xl font-bold text-ink">বর্তমান সারি</h2><p class="mt-2 text-sm text-muted">{{ bn(queuedTracks.length) }} টি গান · ব্রাউজারে মনে রাখা হয়</p><button type="button" class="nc-btn-secondary mt-4" :disabled="!queuedTracks.length" @click="queuedTracks[0] && play(queuedTracks[0])"><i class="fa-solid fa-list-ol" aria-hidden="true"></i> সারি খুলুন</button></div>
-    </section>
+    <InlineCarousel v-if="tab === 'playlists'" :items="playlistPanels" label="প্লেলিস্ট" :max-slides="2">
+      <section v-for="panel in playlistPanels" :key="panel.id" class="swiper-slide rounded-2xl border border-line bg-surface p-5">
+        <h2 class="text-xl font-bold text-ink">{{ panel.title }}</h2>
+        <p class="mt-2 text-sm text-muted">{{ bn(panel.tracks.length) }} টি গান · {{ panel.description }}</p>
+        <button type="button" :class="['mt-4', panel.id === 'loved' ? 'nc-btn-primary' : 'nc-btn-secondary']" :disabled="!panel.tracks.length" @click="panel.tracks[0] && play(panel.tracks[0])"><i :class="['fa-solid', panel.icon]" aria-hidden="true"></i> {{ panel.action }}</button>
+      </section>
+    </InlineCarousel>
   </div>
 </template>

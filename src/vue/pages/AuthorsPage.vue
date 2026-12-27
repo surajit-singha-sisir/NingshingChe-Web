@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AsyncState from '../components/AsyncState.vue';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
@@ -17,8 +18,8 @@ useMeta(() => ({ title: 'লেখক', path: '/lekhok' }));
     </header>
 
     <AsyncState :status="status" :error="error" variant="authors" @retry="reload">
-      <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <router-link v-for="author in data ?? []" :key="author.id" class="group flex h-full flex-col items-center rounded-2xl border border-line bg-surface p-6 text-center shadow-card transition hover:-translate-y-1 hover:border-brand hover:shadow-lift" :to="`/author/${encodeURIComponent(author.name)}`">
+      <InlineCarousel :items="data ?? []" label="আমাদের লেখক" :max-slides="4">
+        <router-link v-for="author in data ?? []" :key="author.id" class="swiper-slide group flex h-full flex-col items-center rounded-2xl border border-line bg-surface p-6 text-center shadow-card transition hover:-translate-y-1 hover:border-brand hover:shadow-lift" :to="`/author/${encodeURIComponent(author.name)}`">
           <span class="grid h-24 w-24 place-items-center overflow-hidden rounded-full ring-2 ring-gold ring-offset-4 ring-offset-surface">
             <img v-if="author.image" class="h-full w-full object-cover" :src="img(author.image, 240)" :alt="author.name" loading="lazy" width="120" height="120" />
             <span v-else class="text-3xl font-bold text-brand">{{ author.name.slice(0, 1) }}</span>
@@ -30,7 +31,7 @@ useMeta(() => ({ title: 'লেখক', path: '/lekhok' }));
           <span class="mt-1 text-xs text-muted">{{ bn(author.count) }} টি লেখা</span>
           <p v-if="author.bio" class="mt-3 line-clamp-3 text-sm leading-6 text-muted">{{ author.bio }}</p>
         </router-link>
-      </div>
+      </InlineCarousel>
     </AsyncState>
   </div>
 </template>

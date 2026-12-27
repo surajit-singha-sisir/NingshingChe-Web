@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AsyncState from '../components/AsyncState.vue';
 import ArticleCard from '../components/ArticleCard.vue';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
@@ -159,7 +160,7 @@ async function removeComment(comment: Comment): Promise<void> {
         <p v-else class="nc-empty"><i class="fa-regular fa-comment text-2xl" aria-hidden="true"></i><span>এখনো কোনো মন্তব্য নেই।</span></p>
       </section>
 
-      <section v-if="related.length" class="mt-10"><h2 class="mb-5 border-b border-line pb-3 text-2xl font-bold text-ink">একই বিভাগে</h2><div class="nc-grid-cards"><ArticleCard v-for="article in related" :key="article.id" :article="article" /></div></section>
+      <section v-if="related.length" class="mt-10"><h2 class="mb-5 border-b border-line pb-3 text-2xl font-bold text-ink">একই বিভাগে</h2><InlineCarousel :items="related" label="একই বিভাগে" :max-slides="3"><ArticleCard v-for="article in related" :key="article.id" :article="article" class="swiper-slide" /></InlineCarousel></section>
     </AsyncState>
   </div>
 </template>

@@ -123,6 +123,13 @@ html {
 html.no-scroll {
   overflow: hidden;
 }
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 body {
   margin: 0;
   background: var(--bg);

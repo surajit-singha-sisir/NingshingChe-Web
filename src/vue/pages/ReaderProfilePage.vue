@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import InlineCarousel from '../components/InlineCarousel.vue';
 import { readerApi, type ProfileItemsRpc, type PublicProfileRpc } from '../readerApi';
 import { useMeta } from '../composables/useMeta';
 import { useAuth } from '../composables/useAuth';
@@ -69,10 +70,10 @@ onMounted(() => { if (id.value) void load(); });
         </div>
         <div class="mt-6 grid grid-cols-2 gap-3 border-t border-line pt-5 sm:grid-cols-4"><div class="rounded-xl bg-soft p-3 text-center"><p class="text-2xl font-bold text-brand">{{ bn(profile.points || 0) }}</p><p class="text-xs text-muted">মোট পয়েন্ট</p></div><div class="rounded-xl bg-soft p-3 text-center"><p class="text-2xl font-bold text-brand">{{ bn(profile.total_views || 0) }}</p><p class="text-xs text-muted">পাঠ</p></div><div class="rounded-xl bg-soft p-3 text-center"><p class="text-2xl font-bold text-brand">{{ bn(profile.visitors || 0) }}</p><p class="text-xs text-muted">পাঠক</p></div><div class="rounded-xl bg-soft p-3 text-center"><p class="text-2xl font-bold text-brand">{{ bn(profile.minutes_listened || 0) }}</p><p class="text-xs text-muted">মিনিট শ্রবণ</p></div></div>
       </header>
-      <div class="mt-6 flex gap-2 overflow-x-auto border-b border-line pb-3" role="tablist"><button v-for="tab in tabs" :key="tab.id" type="button" role="tab" :aria-selected="active === tab.id" :class="['rounded-full px-4 py-2 text-sm font-semibold', active === tab.id ? 'bg-brand text-accentink' : 'bg-soft text-ink2']" @click="loadItems(tab.id)">{{ tab.label }} ({{ bn(totals[tab.id] || 0) }})</button></div>
-      <ul v-if="items.length" class="mt-5 grid gap-3">
-        <li v-for="(item, index) in items" :key="text(item, 'id') || index" class="rounded-xl border border-line bg-surface p-4"><router-link :to="path(item)" class="text-lg font-bold text-ink hover:text-brand">{{ title(item) }}</router-link><p v-if="text(item, 'excerpt') || text(item, 'body')" class="mt-2 line-clamp-3 text-sm leading-6 text-muted">{{ text(item, 'excerpt') || text(item, 'body') }}</p><p class="mt-2 text-xs text-muted">{{ text(item, 'category_title') || text(item, 'artist') || text(item, 'author_name') }} · {{ bn(number(item, 'views_count') || number(item, 'replies_count') || number(item, 'like_count')) }}</p></li>
-      </ul>
+      <div class="no-scrollbar mt-6 flex gap-2 overflow-x-auto border-b border-line pb-3" role="tablist"><button v-for="tab in tabs" :key="tab.id" type="button" role="tab" :aria-selected="active === tab.id" :class="['rounded-full px-4 py-2 text-sm font-semibold', active === tab.id ? 'bg-brand text-accentink' : 'bg-soft text-ink2']" @click="loadItems(tab.id)">{{ tab.label }} ({{ bn(totals[tab.id] || 0) }})</button></div>
+      <InlineCarousel v-if="items.length" :items="items" label="পাঠকের অবদান" :max-slides="2">
+        <article v-for="(item, index) in items" :key="text(item, 'id') || index" class="swiper-slide rounded-xl border border-line bg-surface p-4"><router-link :to="path(item)" class="text-lg font-bold text-ink hover:text-brand">{{ title(item) }}</router-link><p v-if="text(item, 'excerpt') || text(item, 'body')" class="mt-2 line-clamp-3 text-sm leading-6 text-muted">{{ text(item, 'excerpt') || text(item, 'body') }}</p><p class="mt-2 text-xs text-muted">{{ text(item, 'category_title') || text(item, 'artist') || text(item, 'author_name') }} · {{ bn(number(item, 'views_count') || number(item, 'replies_count') || number(item, 'like_count')) }}</p></article>
+      </InlineCarousel>
       <p v-else class="nc-empty mt-5">এই তালিকায় এখনো কিছু নেই।</p>
     </template>
   </div>

@@ -49,7 +49,6 @@ function flip(): void {
         <nav class="ml-auto flex items-center gap-1" aria-label="সংক্ষিপ্ত লিংক">
           <router-link class="hidden rounded-lg px-2 py-1.5 transition hover:bg-surface hover:text-ink sm:inline-flex" to="/about-us">আমাদের কথা</router-link>
           <router-link class="hidden rounded-lg px-2 py-1.5 transition hover:bg-surface hover:text-ink sm:inline-flex" to="/contact">যোগাযোগ</router-link>
-          <router-link class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 transition hover:bg-surface hover:text-ink" to="/admin"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> কোষাধ্যক্ষ</router-link>
         </nav>
       </div>
     </div>
