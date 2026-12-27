@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "node scripts/sitemap.mjs && tsc --noEmit && node scripts/copy-pdfjs-assets.mjs && npm run build:client && npm run build:server && node scripts/ssr-template.mjs && node scripts/static-pages.mjs && node scripts/social-meta.mjs",
-    "preview": "node server.mjs",
+    "build": "node scripts/sitemap.mjs && tsc --noEmit && node scripts/copy-pdfjs-assets.mjs && npm run build:client && npm run build:server && node scripts/ssr-template.mjs && node scripts/prune-static.mjs",
+    "preview": "npm run build:static && node server.mjs",
     "start": "node server.mjs",
     "predev": "node scripts/copy-pdfjs-assets.mjs",
     "test:metadata": "node scripts/check-social-meta.mjs",
@@ -18,7 +18,8 @@
     "build:client": "vite build",
     "build:server": "SSR_BUILD=1 vite build",
     "test:ssr": "npm run build:server && node scripts/ssr-template.mjs && node --test tests/ssr.test.mjs",
-    "prerender": "node scripts/prerender.mjs"
+    "prerender": "node scripts/prerender.mjs",
+    "build:static": "node scripts/sitemap.mjs && tsc --noEmit && node scripts/copy-pdfjs-assets.mjs && npm run build:client && npm run build:server && node scripts/ssr-template.mjs && node scripts/static-pages.mjs && node scripts/social-meta.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",

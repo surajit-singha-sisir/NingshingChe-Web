@@ -5,7 +5,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/[...path].ts": {
+    "api/router.ts": {
       "memory": 512,
       "maxDuration": 30
     },
@@ -16,6 +16,10 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/router?__path=/$1"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/api/ssr?__path=/$1"

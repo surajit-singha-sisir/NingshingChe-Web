@@ -41,7 +41,7 @@ jobs:
           node scripts/check-database-maps.mjs
       - name: Build
         # base_path is "/NingshingChe-Web" on github.io and "" on a custom domain
-        run: npm run build
+        run: npm run build:static
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
           # Pages cannot run a function: links become real page requests and the

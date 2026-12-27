@@ -4,9 +4,22 @@
  * static output at runtime — so the shell is written out as a module next to
  * the server bundle, and both travel with the function.
  */
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
-const html = await readFile('dist/index.html', 'utf8');
+let html;
+try {
+  html = await readFile('dist/index.html', 'utf8');
+} catch (error) {
+  // The serverless build prunes dist/index.html so that Vercel cannot serve the
+  // empty shell instead of a rendered page. The template was already written
+  // before that happened, so there is nothing left to do here.
+  if (existsSync('ssr-dist/template.mjs')) {
+    console.log('ssr template: dist/index.html is pruned on this host — ssr-dist/template.mjs kept');
+    process.exit(0);
+  }
+  throw error;
+}
 
 // prerender (the static host) replaces dist/index.html with a rendered page. If
 // this ever runs after that, the "shell" would be a finished document and every

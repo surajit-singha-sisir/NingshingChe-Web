@@ -16,9 +16,10 @@ import { pathToFileURL } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = path.join(root, 'ssr-dist', 'entry-server.mjs');
 const template = path.join(root, 'ssr-dist', 'template.mjs');
-const shell = path.join(root, 'dist', 'index.html');
-
-const built = fs.existsSync(bundle) && fs.existsSync(template) && fs.existsSync(shell);
+// dist/index.html is deliberately absent from the serverless build — Vercel
+// would otherwise serve that empty shell instead of a rendered page — so the
+// template module is the artefact that proves the build is complete.
+const built = fs.existsSync(bundle) && fs.existsSync(template);
 const skip = built ? false : 'run `npm run build` first: ssr-dist/ is generated';
 
 process.env.SUPABASE_URL = 'https://example.supabase.co';
