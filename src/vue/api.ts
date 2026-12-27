@@ -1,7 +1,7 @@
 import { recordResponse } from './ssr-state';
 import type {
-  ArticleDetail, ArticleList, AuthorProfile, Book, Comment, ForumPayload, HomePayload,
-  LoginResponse, StaffUser, Topic, Track,
+  ArticleDetail, ArticleList, AuthorProfile, Book, Comment, ForumPayload, GalleryItem, HomePayload,
+  IssueSummary, LoginResponse, StaffUser, Topic, Track, VideoItem,
 } from './types';
 
 /**
@@ -147,6 +147,34 @@ async function request<T>(method: 'GET' | 'POST', path: string, options: { param
  */
 export type Loaded<T> = Promise<T> & { immediate?: { value: T } };
 
+/** Resolve a value with the same hydration hint as an API response. */
+export function resolvedLoaded<T>(value: T): Loaded<T> {
+  const pending = Promise.resolve(value) as Loaded<T>;
+  pending.immediate = { value };
+  return pending;
+}
+
+/** Keep all responses in a tuple immediately available during hydration. */
+export function allLoaded<T extends unknown[]>(
+  tasks: { [K in keyof T]: Loaded<T[K]> },
+): Promise<T> & { immediate?: { value: T } } {
+  const pending = Promise.all(tasks) as Promise<T> & { immediate?: { value: T } };
+  if (tasks.every((task) => task.immediate)) {
+    pending.immediate = { value: tasks.map((task) => task.immediate!.value) as T };
+  }
+  return pending;
+}
+
+/** Map a loaded result without losing its hydration hint. */
+export function mapLoaded<T, R>(
+  pending: Promise<T> & { immediate?: { value: T } },
+  map: (value: T) => R,
+): Promise<R> & { immediate?: { value: R } } {
+  const result = pending.then(map) as Promise<R> & { immediate?: { value: R } };
+  if (pending.immediate) result.immediate = { value: map(pending.immediate.value) };
+  return result;
+}
+
 export const get = <T>(path: string, params?: Query): Loaded<T> => {
   const target = url(path, params);
   const cached = hydration.get(target);
@@ -163,11 +191,14 @@ export const post = <T>(path: string, body?: unknown, options: { auth?: boolean 
 
 export const api = {
   home: () => get<HomePayload>('/api/public/home'),
-  articles: (params: { category?: string; tag?: string; author?: string; q?: string; page?: number; limit?: number }) =>
+  articles: (params: { category?: string; tag?: string; author?: string; q?: string; page?: number; limit?: number; year?: number }) =>
     get<ArticleList>('/api/public/articles', params),
   article: (slug: string) => get<ArticleDetail>(`/api/public/article/${encodeURIComponent(slug)}`),
   authors: () => get<AuthorProfile[]>('/api/public/authors'),
   books: () => get<Book[]>('/api/public/books'),
+  galleries: () => get<GalleryItem[]>('/api/public/galleries'),
+  videos: () => get<VideoItem[]>('/api/public/videos'),
+  issues: () => get<IssueSummary[]>('/api/public/issues'),
   music: (limit = 100) => get<Track[]>('/api/public/music', { limit }),
   forum: () => get<ForumPayload>('/api/public/forum'),
   topic: (id: string) => get<Topic>(`/api/public/topic/${encodeURIComponent(id)}`),

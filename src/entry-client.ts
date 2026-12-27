@@ -46,6 +46,10 @@ if (import.meta.env.VITE_STATIC_HOST === '1') {
 }
 
 app.use(router);
+// Audio-only offline caching; the worker never handles documents or API calls.
+if ('serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+}
 // Wait for the initial navigation before hydrating. Otherwise RouterLink can
 // render active classes on the server but not in the first client render.
 void router.isReady().then(() => {

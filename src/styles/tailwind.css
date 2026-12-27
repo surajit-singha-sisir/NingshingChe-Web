@@ -12,8 +12,8 @@
     --brand: var(--accent);
     --brand-soft: var(--saffron-soft);
     --border: var(--line);
-    --radius-lg: 20px;
-    --shadow: var(--shadow-md);
+    --radius-lg: 14px;
+    --shadow: var(--shadow-sm);
   }
 
   html {
@@ -24,8 +24,19 @@
     margin: 0;
     background: var(--bg);
     color: var(--ink);
-    font-family: 'Mekholi', 'Noto Sans Bengali', 'Kalpurush', sans-serif;
-    line-height: 1.7;
+    font-family: 'Kalpurush', 'Noto Sans Bengali', sans-serif;
+    line-height: 1.75;
+  }
+
+  :root { --reader-font-scale: 1; }
+  .article__body { font-size: calc(1rem * var(--reader-font-scale)); }
+  [data-reduce-motion='true'] *,
+  [data-reduce-motion='true'] *::before,
+  [data-reduce-motion='true'] *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 
   h1,

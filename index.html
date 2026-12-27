@@ -35,8 +35,8 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('nc-theme');
-          if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          var preference = localStorage.getItem('nc-theme-preference') || localStorage.getItem('nc-theme') || 'system';
+          var t = preference === 'system' || !preference ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preference;
           document.documentElement.dataset.theme = t;
         } catch (e) {}
       })();

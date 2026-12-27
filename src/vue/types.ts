@@ -34,12 +34,23 @@ export interface Track {
   id: string; title: string; artist: string; album: string; genre: string; audio: string;
   image: string; duration: number; lyrics: string; video: string; loves: number; views: number;
 }
-export interface Comment { id: string; name: string; text: string; date: string; picture: string; address: string }
+export interface Comment {
+  id: string; name: string; text: string; date: string; picture: string; address: string;
+  userId?: string; status?: string; deleted?: boolean;
+}
 
 export interface SiteSettings {
   site_title: string; site_description: string; logo_url: string; site_tagline: string;
   facebook_url: string; youtube_url: string; whatsapp_url: string; contact_email: string;
 }
+
+export interface GalleryItem {
+  id: string; title: string; description: string; image: string; category: string;
+}
+export interface VideoItem {
+  id: string; title: string; url: string; platform: string; description: string; thumbnail: string;
+}
+export interface IssueSummary { year: number; label: string; count: number }
 
 export interface HomePayload {
   sliders: Article[];
@@ -49,6 +60,9 @@ export interface HomePayload {
   categories: CategoryCount[];
   authors: AuthorCount[];
   books: Book[];
+  galleries: GalleryItem[];
+  videos: VideoItem[];
+  music: Track[];
   settings: SiteSettings | null;
 }
 

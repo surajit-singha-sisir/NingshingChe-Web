@@ -1,110 +1,208 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AsyncState from '../components/AsyncState.vue';
 import ArticleCard from '../components/ArticleCard.vue';
+import ArticleRow from '../components/ArticleRow.vue';
+import BookCard from '../components/BookCard.vue';
 import HeroSlider from '../components/HeroSlider.vue';
 import SectionHead from '../components/SectionHead.vue';
+import TrackRow from '../components/TrackRow.vue';
+import VideoDialog from '../components/VideoDialog.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
+import { initializeAuth, useAuth } from '../composables/useAuth';
+import { readerApi, type ContributorRpc, type ForumDiscussionRpc } from '../readerApi';
+import { initializeMusicPlayer, useMusicPlayer } from '../composables/useMusicPlayer';
+import { useReaderLibrary } from '../composables/useReaderLibrary';
 import { bn, img } from '../../utils';
+import type { Track, VideoItem } from '../types';
 
 const { data, status, error, reload } = useAsync(() => api.home());
+useMeta(() => ({ title: 'নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ', path: '/' }));
+const { user } = useAuth();
+const player = useMusicPlayer();
+const library = useReaderLibrary();
 
-useMeta(() => ({
-  title: '',
-  description: 'ইমার ঠারে বিষ্ণুপ্রিয়া মণিপুরি সাহিত্য, সংস্কৃতি, ইতিহাস চর্চার অনলাইন প্লাটফর্ম নিংশিং চে',
-  path: '/',
-}));
-
-const latest = computed(() => data.value?.latest ?? []);
+const sliders = computed(() => data.value?.sliders ?? []);
 const featured = computed(() => data.value?.featured ?? []);
+const latest = computed(() => data.value?.latest ?? []);
 const special = computed(() => data.value?.special ?? []);
 const categories = computed(() => data.value?.categories ?? []);
 const authors = computed(() => data.value?.authors ?? []);
 const books = computed(() => data.value?.books ?? []);
+const galleries = computed(() => data.value?.galleries ?? []);
+const videos = computed(() => data.value?.videos ?? []);
+const music = computed(() => data.value?.music ?? []);
+const forumLatest = ref<ForumDiscussionRpc[]>([]);
+const contributors = ref<ContributorRpc[]>([]);
+const contributorMonth = ref('');
+const readerError = ref('');
+const selectedGallery = ref<number | null>(null);
+const selectedVideo = ref<VideoItem | null>(null);
+
+function discussionPath(discussion: ForumDiscussionRpc): string { return `/forum/${discussion.id}`; }
+function discussionTitle(discussion: ForumDiscussionRpc): string { return discussion.title || 'আলোচনা'; }
+function categoryPath(name: string): string { return `/category/${encodeURIComponent(name)}`; }
+function categoryImage(name: string): string { return latest.value.find((article) => article.category === name)?.image || ''; }
+function authorPath(name: string): string { return `/author/${encodeURIComponent(name)}`; }
+function galleryNext(delta: number): void {
+  if (!galleries.value.length || selectedGallery.value === null) return;
+  selectedGallery.value = (selectedGallery.value + delta + galleries.value.length) % galleries.value.length;
+}
+function galleryKey(event: KeyboardEvent): void {
+  if (selectedGallery.value === null) return;
+  if (event.key === 'Escape') selectedGallery.value = null;
+  if (event.key === 'ArrowLeft') galleryNext(-1);
+  if (event.key === 'ArrowRight') galleryNext(1);
+}
+onMounted(() => {
+  initializeMusicPlayer();
+  window.addEventListener('keydown', galleryKey);
+  void initializeAuth();
+});
+onBeforeUnmount(() => window.removeEventListener('keydown', galleryKey));
+
+async function loadReaderSections(): Promise<void> {
+  readerError.value = '';
+  if (!user.value) { forumLatest.value = []; contributors.value = []; return; }
+  const [forum, board] = await Promise.allSettled([
+    readerApi.forumOverview(5, 'recent'),
+    readerApi.contributors(8),
+  ]);
+  if (forum.status === 'fulfilled') forumLatest.value = forum.value?.latest ?? [];
+  if (board.status === 'fulfilled') {
+    contributors.value = board.value?.contributors ?? [];
+    contributorMonth.value = board.value?.month_key ?? '';
+  }
+  if (forum.status === 'rejected' && board.status === 'rejected') readerError.value = 'পাঠকের অংশ এখন লোড হচ্ছে না।';
+}
+watch(user, (value) => { if (value) void loadReaderSections(); else { forumLatest.value = []; contributors.value = []; } }, { immediate: true });
+
+function loveTrack(track: Track): void {
+  const next = !library.isLoved(track.id);
+  library.setLoved(track.id, next);
+  void readerApi.toggleMusicLove(track.id, next).catch(() => {
+    // The browser copy remains useful when a reader is offline; the next signed-in
+    // sync can reconcile it with music_loves.
+  });
+}
 </script>
 
 <template>
   <div class="nc-container nc-page">
-    <h1 class="sr-only">নিংশিং চে — বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ</h1>
     <AsyncState :status="status" :error="error" variant="home" @retry="reload">
-      <HeroSlider v-if="data?.sliders?.length" :slides="data.sliders" />
+      <HeroSlider v-if="sliders.length" :slides="sliders" />
 
-      <section v-if="categories.length" class="nc-section" aria-labelledby="category-heading">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <h2 id="category-heading" class="text-lg font-bold text-ink sm:text-xl">বিষয় অনুযায়ী খুঁজুন</h2>
-          <span class="text-xs text-muted">আপনার পছন্দের লেখা বেছে নিন</span>
-        </div>
-        <div class="flex gap-2 overflow-x-auto pb-2 sm:flex-wrap sm:overflow-visible">
-          <router-link v-for="category in categories.slice(0, 12)" :key="category.slug || category.name" class="nc-chip shrink-0" :to="`/category/${encodeURIComponent(category.name)}`">
-            {{ category.name }} <span class="rounded-full bg-surface px-2 py-0.5 text-[10px] text-muted">{{ bn(category.count) }}</span>
+      <section v-if="user && forumLatest.length" class="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <SectionHead title="সাম্প্রতিক আলোচনা" icon="fa-comments" more="/forum" />
+        <div class="grid gap-3 md:grid-cols-2">
+          <router-link v-for="discussion in forumLatest" :key="discussion.id" :to="discussionPath(discussion)" class="rounded-xl border border-line p-4 transition hover:border-brand hover:bg-soft/50">
+            <p class="flex items-center gap-2 font-bold text-ink"><i v-if="discussion.is_official" class="fa-solid fa-circle-check text-brand" aria-hidden="true"></i>{{ discussionTitle(discussion) }}</p>
+            <p class="mt-2 line-clamp-2 text-sm leading-6 text-muted">{{ discussion.excerpt }}</p>
+            <p class="mt-2 text-xs text-muted">{{ discussion.author_name || 'পাঠক' }} · {{ bn(discussion.replies_count || 0) }} উত্তর</p>
           </router-link>
         </div>
       </section>
 
-      <section class="nc-section">
-        <SectionHead title="সাম্প্রতিক লেখা" icon="fa-newspaper" more="/recent" />
-        <div class="nc-grid-cards">
-          <ArticleCard v-for="article in latest.slice(0, 6)" :key="article.id" :article="article" />
-        </div>
-      </section>
-
-      <section v-if="featured.length" class="nc-section">
-        <SectionHead title="ফিচার্ড লেখা" icon="fa-star" more="/featured" />
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <ArticleCard v-for="(article, index) in featured.slice(0, 3)" :key="article.id" :article="article" :size="index === 0 ? 'wide' : 'default'" />
-        </div>
-      </section>
-
-      <section v-if="special.length" class="nc-section">
-        <SectionHead title="বিশেষ নিবন্ধ" icon="fa-bookmark" />
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <ArticleCard v-for="article in special.slice(0, 4)" :key="article.id" :article="article" size="compact" />
-        </div>
-      </section>
-
-      <section v-if="authors.length" class="nc-section">
-        <SectionHead title="আমাদের লেখক" icon="fa-users" more="/lekhok" />
-        <div class="nc-grid-authors">
-          <router-link v-for="author in authors.slice(0, 8)" :key="author.name" class="group flex h-full flex-col items-center rounded-2xl border border-line bg-surface p-4 text-center shadow-card transition hover:-translate-y-1 hover:border-brand hover:shadow-lift" :to="`/author/${encodeURIComponent(author.name)}`">
-            <span class="grid h-16 w-16 place-items-center overflow-hidden rounded-full ring-2 ring-gold ring-offset-2 ring-offset-surface sm:h-20 sm:w-20">
-              <img v-if="author.image" class="h-full w-full object-cover" :src="img(author.image, 200)" :alt="author.name" loading="lazy" width="96" height="96" />
-              <span v-else class="text-xl font-bold text-brand">{{ author.name.slice(0, 1) }}</span>
-            </span>
-            <span class="mt-3 line-clamp-2 text-sm font-bold text-ink transition group-hover:text-link">{{ author.name }}</span>
-            <span class="mt-1 text-xs text-muted">{{ bn(author.count) }} টি লেখা</span>
+      <section v-if="categories.length" class="mt-8">
+        <SectionHead title="বিভাগ" icon="fa-layer-group" more="/explore?tab=categories" />
+        <div class="flex gap-3 overflow-x-auto pb-3">
+          <router-link v-for="category in categories" :key="category.name" :to="categoryPath(category.name)" class="group w-40 shrink-0 overflow-hidden rounded-xl border border-line bg-surface transition hover:border-brand">
+            <div class="aspect-[16/9] bg-soft">
+              <img v-if="categoryImage(category.name)" :src="img(categoryImage(category.name), 300)" alt="" class="h-full w-full object-cover" loading="lazy" />
+              <span v-else class="grid h-full place-items-center text-2xl text-brand"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
+            </div>
+            <div class="p-3"><p class="truncate text-sm font-bold text-ink group-hover:text-brand">{{ category.name }}</p><p class="mt-1 text-xs text-muted">{{ bn(category.count) }} লেখা</p></div>
           </router-link>
         </div>
       </section>
 
-      <section v-if="books.length" class="nc-section">
-        <SectionHead title="বই ও প্রকাশনা" icon="fa-book" more="/pdf" />
-        <div class="nc-grid-books">
-          <article v-for="book in books.slice(0, 6)" :key="book.id" class="flex h-full flex-col">
-            <router-link class="group relative block aspect-[3/4] overflow-hidden rounded-l-md rounded-r-xl border-l-4 border-brand bg-soft shadow-lift" :to="`/read_pdf/${book.id}`" tabindex="-1" aria-hidden="true">
-              <img v-if="book.cover" class="h-full w-full object-cover transition duration-300 group-hover:scale-105" :src="img(book.cover, 420)" :alt="book.title" loading="lazy" width="300" height="400" />
-              <span v-else class="flex h-full items-center justify-center text-3xl text-muted"><i class="fa-solid fa-book" aria-hidden="true"></i></span>
-            </router-link>
-            <h3 class="mt-3 line-clamp-2 text-sm font-bold text-ink sm:text-base"><router-link class="transition hover:text-link" :to="`/read_pdf/${book.id}`">{{ book.title }}</router-link></h3>
-            <p v-if="book.published" class="mt-1 text-xs text-muted">{{ book.published }}</p>
-            <router-link class="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-semibold text-link transition hover:underline" :to="`/read_pdf/${book.id}`">পড়ুন <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i></router-link>
-          </article>
+      <section v-if="featured.length" class="mt-8">
+        <SectionHead title="ফিচার্ড" icon="fa-star" more="/featured" />
+        <div class="flex gap-4 overflow-x-auto pb-3">
+          <div v-for="article in featured" :key="article.id" class="w-[85vw] max-w-sm shrink-0 sm:w-80"><ArticleCard :article="article" size="compact" /></div>
         </div>
       </section>
 
-      <section class="nc-section">
-        <div class="flex flex-col gap-6 rounded-3xl bg-gradient-to-br from-[#7a1526] via-[#8f2d25] to-[#c26a22] p-6 text-white shadow-lift sm:p-8 lg:flex-row lg:items-center lg:justify-between">
-          <div class="max-w-2xl">
-            <h2 class="text-2xl font-bold sm:text-3xl">সঙ্গীত আর আলোচনা</h2>
-            <p class="mt-2 text-sm leading-7 text-white/80 sm:text-base">বিষ্ণুপ্রিয়া মণিপুরি গান শুনুন, ফোরামে আলোচনায় যোগ দিন — দুটোই এক জায়গায়।</p>
-          </div>
-          <div class="flex flex-wrap gap-3">
-            <router-link class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#7a1526] transition hover:bg-[#fbe9d3]" to="/music"><i class="fa-solid fa-music" aria-hidden="true"></i> সঙ্গীত</router-link>
-            <router-link class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10" to="/forum"><i class="fa-solid fa-comments" aria-hidden="true"></i> ফোরাম</router-link>
-          </div>
+      <section v-if="latest.length" class="mt-8">
+        <SectionHead title="সাম্প্রতিক" icon="fa-clock" more="/recent" />
+        <ArticleRow v-for="article in latest.slice(0, 5)" :key="article.id" :article="article" />
+      </section>
+      <p v-else class="nc-empty mt-8">এখনো কোনো প্রবন্ধ প্রকাশিত হয়নি।</p>
+
+      <section v-if="special.length" class="mt-8">
+        <SectionHead title="বিশেষ নির্বাচন" icon="fa-bookmark" more="/featured" />
+        <div class="grid gap-3 md:grid-cols-2">
+          <ArticleRow v-for="(article, index) in special" :key="article.id" :article="article" :index="index" />
+        </div>
+      </section>
+
+      <section v-if="galleries.length" class="mt-8">
+        <SectionHead title="ছবি ঘর" icon="fa-images" more="/gallery" />
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <button v-for="(item, index) in galleries" :key="item.id" type="button" class="group relative aspect-square overflow-hidden rounded-xl bg-soft text-left" @click="selectedGallery = index">
+            <img v-if="item.image" :src="img(item.image, 500)" :alt="item.title" class="h-full w-full object-cover transition duration-300 group-hover:scale-105" loading="lazy" />
+            <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3 pt-8 text-sm font-semibold text-white">{{ item.title }}</span>
+          </button>
+        </div>
+      </section>
+
+      <section v-if="books.length" class="mt-8">
+        <SectionHead title="বই ও সাময়িকী" icon="fa-book-open" more="/pdf" />
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6"><BookCard v-for="book in books" :key="book.id" :book="book" /></div>
+      </section>
+
+      <section v-if="videos.length" class="mt-8">
+        <SectionHead title="ভিডিও" icon="fa-circle-play" more="/videos" />
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <button v-for="video in videos" :key="video.id" type="button" class="group overflow-hidden rounded-xl border border-line bg-surface text-left" @click="selectedVideo = video">
+            <div class="relative aspect-video bg-black">
+              <img v-if="video.thumbnail" :src="img(video.thumbnail, 500)" :alt="video.title" class="h-full w-full object-cover opacity-85" loading="lazy" />
+              <span class="absolute inset-0 grid place-items-center text-3xl text-white"><i class="fa-solid fa-circle-play drop-shadow-lg" aria-hidden="true"></i></span>
+            </div>
+            <p class="line-clamp-2 p-3 text-sm font-bold leading-6 text-ink">{{ video.title }}</p>
+          </button>
+        </div>
+      </section>
+
+      <section v-if="music.length" class="mt-8">
+        <SectionHead title="সঙ্গীত" icon="fa-music" more="/music" />
+        <ul class="grid gap-3 md:grid-cols-2"><TrackRow v-for="track in music.slice(0, 6)" :key="track.id" :track="track" :tracks="music" :loved="library.isLoved(track.id)" @love="loveTrack" /></ul>
+      </section>
+
+      <section v-if="user && (contributors.length || readerError)" class="mt-8 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+        <SectionHead title="সেরা অবদানকারী" :subtitle="contributorMonth" icon="fa-award" more="/contributors" />
+        <div v-if="contributors.length" class="grid gap-2 sm:grid-cols-2">
+          <router-link v-for="contributor in contributors" :key="contributor.user_id" :to="`/reader/${contributor.user_id}`" class="flex items-center gap-3 rounded-xl p-3 transition hover:bg-soft">
+            <img v-if="contributor.avatar_url" :src="contributor.avatar_url" alt="" class="h-11 w-11 rounded-full object-cover" referrerpolicy="no-referrer" />
+            <span v-else class="grid h-11 w-11 place-items-center rounded-full bg-soft font-bold text-brand">{{ (contributor.name || 'প').charAt(0) }}</span>
+            <span class="min-w-0 flex-1"><span class="block truncate font-bold text-ink">{{ contributor.name || 'পাঠক' }}</span><span class="text-xs text-muted">{{ bn(contributor.articles || 0) }} লেখা · {{ bn(contributor.songs || 0) }} গান</span></span>
+            <span class="rounded-full bg-soft px-3 py-1 text-xs font-bold text-brand">{{ bn(contributor.points || 0) }} পয়েন্ট</span>
+          </router-link>
+        </div>
+        <p v-else class="text-sm text-muted">{{ readerError }}</p>
+      </section>
+
+      <section v-if="authors.length" class="mt-8">
+        <SectionHead title="লেখক" icon="fa-users" more="/lekhok" />
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+          <router-link v-for="author in authors" :key="author.name" :to="authorPath(author.name)" class="rounded-xl border border-line bg-surface p-4 text-center transition hover:border-brand">
+            <img v-if="author.image" :src="img(author.image, 180)" :alt="author.name" class="mx-auto h-20 w-20 rounded-full object-cover" loading="lazy" />
+            <span v-else class="mx-auto grid h-20 w-20 place-items-center rounded-full bg-soft text-2xl text-brand">{{ author.name.charAt(0) }}</span>
+            <p class="mt-3 line-clamp-2 text-sm font-bold text-ink">{{ author.name }}</p><p class="mt-1 text-xs text-muted">{{ bn(author.count) }} লেখা</p>
+          </router-link>
         </div>
       </section>
     </AsyncState>
+
+    <div v-if="selectedGallery !== null && galleries[selectedGallery]" class="fixed inset-0 z-[120] grid place-items-center bg-slate-950/90 p-4" role="dialog" aria-modal="true" aria-label="ছবি দেখুন" @click.self="selectedGallery = null">
+      <div class="relative max-h-full w-full max-w-5xl">
+        <img :src="img(galleries[selectedGallery].image, 1600)" :alt="galleries[selectedGallery].title" class="mx-auto max-h-[75vh] rounded-xl object-contain" />
+        <div class="mt-3 flex items-center justify-between gap-3 text-white"><button type="button" class="nc-icon-button border-white/30 bg-white/10 text-white" aria-label="আগের ছবি" @click="galleryNext(-1)"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><div class="text-center"><p class="font-bold">{{ galleries[selectedGallery].title }}</p><p class="text-sm text-white/70">{{ galleries[selectedGallery].description }}</p></div><button type="button" class="nc-icon-button border-white/30 bg-white/10 text-white" aria-label="পরের ছবি" @click="galleryNext(1)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></div>
+        <button type="button" class="absolute right-0 top-0 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white" aria-label="ছবি বন্ধ করুন" @click="selectedGallery = null"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <VideoDialog v-if="selectedVideo" :video="selectedVideo" @close="selectedVideo = null" />
   </div>
 </template>

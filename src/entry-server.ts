@@ -7,7 +7,7 @@ import App from './App.vue';
 import { createAppRouter } from './vue/router';
 import { setServerTransport } from './vue/api';
 import { beginRender, endRender, resolveHead, type Head } from './vue/ssr-state';
-import { home, listArticles, listAuthors, listBooks, listForum } from './server/content.js';
+import { home, listArticles, listAuthors, listBooks, listForum, listIssues } from './server/content.js';
 import { handle } from './server/router.js';
 import { Db } from './server/db.js';
 import { readEnv } from './server/env.js';
@@ -109,6 +109,8 @@ export async function render(rawUrl: string): Promise<RenderResult> {
 export async function publicRoutes(): Promise<string[]> {
   const fixed = [
     '/', '/recent', '/featured', '/lekhok', '/pdf', '/forum', '/music',
+    '/explore', '/gallery', '/videos', '/issues', '/contributors',
+    '/saved', '/history', '/settings', '/my-dashboard',
     '/about-us', '/contact', '/social-activities', '/blog_submission', '/privacy-policy', '/delete-account',
     '/search', '/login', '/register', '/profile', '/forgot-password', '/reset-password', '/auth/callback',
   ];
@@ -129,6 +131,14 @@ export async function publicRoutes(): Promise<string[]> {
 
   const books = await listBooks(db).catch(() => null);
   for (const book of books ?? []) urls.add(`/read_pdf/${book.id}`);
+
+  const issues = await listIssues(db).catch(() => []);
+  for (const issue of issues) urls.add(`/issues/${issue.year}`);
+
+  const readers = await db.rpc<{ id: string }[] | null>('public_reader_profiles', {}).catch(() => []);
+  for (const reader of readers ?? []) {
+    if (/^[0-9a-f-]{36}$/i.test(reader.id)) urls.add(`/reader/${reader.id}`);
+  }
 
   const forum = await listForum(db).catch(() => null);
   for (const discussion of forum?.discussions ?? []) urls.add(`/forum/${discussion.id}`);

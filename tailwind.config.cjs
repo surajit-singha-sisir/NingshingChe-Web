@@ -1,9 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./index.html', './src/**/*.{vue,js,ts}'],
-  corePlugins: {
-    container: false,
-  },
+  corePlugins: { container: false },
   theme: {
     extend: {
       colors: {
@@ -21,8 +19,8 @@ module.exports = {
         link: 'var(--link)',
       },
       fontFamily: {
-        sans: ['Mekholi', 'Noto Sans Bengali', 'Kalpurush', 'sans-serif'],
-        serif: ['Mekholi', 'Noto Serif Bengali', 'Georgia', 'serif'],
+        sans: ['Kalpurush', 'Noto Sans Bengali', 'sans-serif'],
+        serif: ['Kalpurush', 'Noto Serif Bengali', 'Georgia', 'serif'],
       },
       boxShadow: {
         card: 'var(--shadow-sm)',

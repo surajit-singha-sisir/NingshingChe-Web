@@ -8,7 +8,7 @@ import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
 import { bn } from '../../utils';
 
-const props = defineProps<{ mode: 'recent' | 'featured' | 'category' | 'tag' | 'author' | 'search'; name?: string }>();
+const props = defineProps<{ mode: 'recent' | 'featured' | 'category' | 'tag' | 'author' | 'search' | 'issue'; name?: string; year?: number }>();
 const route = useRoute();
 const router = useRouter();
 const page = ref(Number(route.query.page) || 1);
@@ -20,11 +20,12 @@ const titles: Record<string, string> = {
   tag: 'ট্যাগ',
   author: 'লেখক',
   search: 'খোঁজার ফল',
+  issue: 'বার্ষিক সংখ্যা',
 };
 
 const heading = computed(() => {
   const base = titles[props.mode] ?? 'লেখা';
-  return props.name ? `${base} · ${props.name}` : base;
+  return props.mode === 'issue' && props.year ? `${base} · ${props.year}` : props.name ? `${base} · ${props.name}` : base;
 });
 
 const params = computed(() => ({
@@ -34,6 +35,7 @@ const params = computed(() => ({
   ...(props.mode === 'tag' ? { tag: String(props.name ?? '').replace(/_/g, ' ') } : {}),
   ...(props.mode === 'author' ? { author: props.name } : {}),
   ...(props.mode === 'search' ? { q: props.name } : {}),
+  ...(props.mode === 'issue' && props.year ? { year: props.year } : {}),
 }));
 
 const { data, status, error, reload } = useAsync(
@@ -49,7 +51,7 @@ watch(page, (value) => {
   void router.replace({ query: { ...route.query, page: value > 1 ? String(value) : undefined } });
   void reload();
 });
-watch(() => props.name, () => { page.value = 1; void reload(); });
+watch([() => props.name, () => props.year], () => { page.value = 1; void reload(); });
 </script>
 
 <template>

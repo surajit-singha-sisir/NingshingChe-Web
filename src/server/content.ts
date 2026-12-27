@@ -60,6 +60,29 @@ export interface ArticleDetail extends Article {
   seoDescription: string;
 }
 
+export interface GalleryItem {
+  id: string;
+  title: string;
+  description: string;
+  image: string;
+  category: string;
+}
+
+export interface VideoItem {
+  id: string;
+  title: string;
+  url: string;
+  platform: string;
+  description: string;
+  thumbnail: string;
+}
+
+export interface IssueSummary {
+  year: number;
+  label: string;
+  count: number;
+}
+
 const isoOf = (row: BlogRow): string => (row.published_date || row.created_at || '').slice(0, 10);
 
 export function toArticle(row: BlogRow): Article {
@@ -97,7 +120,7 @@ async function blogRows(db: Db, filters: Record<string, string>, order = 'publis
 }
 
 export async function home(db: Db) {
-  const [sliders, featured, latest, special, bookRows, categoryRows, authorRows, settingsRows] = await Promise.all([
+  const [sliders, featured, latest, special, bookRows, categoryRows, authorRows, settingsRows, galleryRows, videoRows, musicRows] = await Promise.all([
     blogRows(db, { is_slider: 'eq.true' }, 'published_date.desc', 5),
     blogRows(db, { is_feature: 'eq.true' }, 'published_date.desc', 6),
     blogRows(db, {}, 'published_date.desc', 12),
@@ -109,6 +132,13 @@ export async function home(db: Db) {
       'settings',
       { limit: 1 }
     ),
+    db.select<{ id: string; title: string; description: string | null; image: string | null; category: string | null }>(
+      'galleries', { order: 'created_at.desc', limit: 12 }
+    ),
+    db.select<{ id: string; title: string; video_link: string; platform: string | null; description: string | null; thumbnail_url: string | null }>(
+      'videos', { order: 'created_at.desc', limit: 8 }
+    ),
+    listMusic(db, 8),
   ]);
 
   const categoryCounts = new Map<string, { name: string; slug: string; count: number }>();
@@ -136,13 +166,29 @@ export async function home(db: Db) {
     categories: [...categoryCounts.values()].sort((a, b) => b.count - a.count),
     authors: [...authorCounts.values()].sort((a, b) => b.count - a.count).slice(0, 12),
     books: bookRows.rows,
+    galleries: galleryRows.rows.map((row) => ({
+      id: row.id,
+      title: nfc(row.title),
+      description: plainText(row.description, 500),
+      image: row.image || '',
+      category: nfc(row.category),
+    })),
+    videos: videoRows.rows.map((row) => ({
+      id: row.id,
+      title: nfc(row.title),
+      url: row.video_link || '',
+      platform: nfc(row.platform),
+      description: plainText(row.description, 500),
+      thumbnail: row.thumbnail_url || '',
+    })),
+    music: musicRows,
     settings: settingsRows.rows[0] ?? null,
   };
 }
 
 export async function listArticles(
   db: Db,
-  params: { category?: string; tag?: string; author?: string; q?: string; page?: number; limit?: number }
+  params: { category?: string; tag?: string; author?: string; q?: string; page?: number; limit?: number; year?: number }
 ) {
   const limit = Math.min(Math.max(Number(params.limit) || 12, 1), 50);
   const page = Math.max(Number(params.page) || 1, 1);
@@ -151,6 +197,11 @@ export async function listArticles(
   if (params.author) filters.author_name = `eq.${nfc(params.author)}`;
   if (params.tag) filters.tags = `cs.{${safeLike(params.tag).replace(/\s/g, '_')}}`;
   if (params.q) filters.or = `(title.ilike.*${safeLike(params.q)}*,seo_description.ilike.*${safeLike(params.q)}*)`;
+  const year = Number(params.year);
+  if (Number.isInteger(year) && year >= 1900 && year <= 2100) {
+    // Annual issues are tags, not publication years (the same rule as Android).
+    filters.tag_keys = `cs.{নিংশিংচে-${year}}`;
+  }
 
   const { rows, total } = await db.select<BlogRow>('blogs', {
     select: BLOG_LIST_COLUMNS,
@@ -178,6 +229,68 @@ export async function getArticle(db: Db, slug: string): Promise<ArticleDetail | 
   const row = rows[0];
   if (!row) return null;
   return { ...toArticle(row), content: row.content ?? '', seoDescription: nfc(row.seo_description) };
+}
+
+export async function listGalleries(db: Db) {
+  const { rows } = await db.select<{
+    id: string; title: string; description: string | null; image: string | null; category: string | null;
+  }>('galleries', { order: 'created_at.desc', limit: 100 });
+  return rows.map((row) => ({
+    id: row.id,
+    title: nfc(row.title),
+    description: plainText(row.description, 1000),
+    image: row.image || '',
+    category: nfc(row.category),
+  }));
+}
+
+export async function listVideos(db: Db) {
+  const { rows } = await db.select<{
+    id: string; title: string; video_link: string; platform: string | null; description: string | null; thumbnail_url: string | null;
+  }>('videos', { order: 'created_at.desc', limit: 100 });
+  return rows.map((row) => ({
+    id: row.id,
+    title: nfc(row.title),
+    url: row.video_link || '',
+    platform: nfc(row.platform),
+    description: plainText(row.description, 1000),
+    thumbnail: row.thumbnail_url || '',
+  }));
+}
+
+const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+/** Android's IssueTags parser, used only when the RPC is not installed. */
+function issueYearFromTag(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const clean = value.normalize('NFC').trim().replace(/^#/, '').replace(/\s+/g, ' ').trim();
+  const ascii = clean.replace(/[০-৯]/g, (digit) => String(BENGALI_DIGITS.indexOf(digit)));
+  const normalized = ascii.toLowerCase().replace(/[–—−]/g, '-').replace(/\s+/g, '');
+  const match = /^(?:নিংশিংচে|ningshingche|ningshing-che)-?(\d{4})$/.exec(normalized);
+  return match ? Number(match[1]) : null;
+}
+
+/** Annual issue counts come from the same database facet as the Android app. */
+export async function listIssues(db: Db): Promise<IssueSummary[]> {
+  try {
+    const rows = await db.rpc<{ issue_year: number; label: string | null; total: number | null }>('blog_issue_years', { p_status: PUBLISHED });
+    if (Array.isArray(rows) && rows.length) {
+      return rows.map((row) => ({ year: Number(row.issue_year), label: row.label || `নিংশিং চে-${bn(row.issue_year)}`, count: Number(row.total) || 0 }))
+        .sort((a, b) => b.year - a.year);
+    }
+  } catch { /* fall back to the annual-issue tags on older databases */ }
+  const { rows } = await db.select<{ tags: string[] | null }>(
+    'blogs',
+    { select: 'tags', filters: { status: PUBLISHED }, limit: 5000 }
+  );
+  const counts = new Map<number, number>();
+  for (const row of rows) {
+    const years = new Set((row.tags ?? []).map(issueYearFromTag).filter((year): year is number => year !== null));
+    for (const year of years) counts.set(year, (counts.get(year) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([year, count]) => ({ year, label: `নিংশিং চে-${bn(year)}`, count }))
+    .sort((a, b) => b.year - a.year);
 }
 
 export async function listAuthors(db: Db) {

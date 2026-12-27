@@ -3,7 +3,7 @@ import { Db } from './db.js';
 import { readEnv, assertConfigured, type Env } from './env.js';
 import { ApiError, badRequest, forbidden, notFound, tooMany, unauthorized } from './errors.js';
 import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
-import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listMusic } from './content.js';
+import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
 
 export interface ApiRequest {
   method: string;
@@ -99,6 +99,7 @@ const routes: Route[] = [
         q: req.query.q,
         page: Number(req.query.page) || 1,
         limit: Number(req.query.limit) || 12,
+        year: Number(req.query.year) || undefined,
       }),
       cache: 60,
     }),
@@ -114,6 +115,9 @@ const routes: Route[] = [
   },
   { method: 'GET', pattern: /^\/api\/public\/authors$/, handler: async ({ db }) => ({ body: await listAuthors(db), cache: 300 }) },
   { method: 'GET', pattern: /^\/api\/public\/books$/, handler: async ({ db }) => ({ body: await listBooks(db), cache: 300 }) },
+  { method: 'GET', pattern: /^\/api\/public\/galleries$/, handler: async ({ db }) => ({ body: await listGalleries(db), cache: 300 }) },
+  { method: 'GET', pattern: /^\/api\/public\/videos$/, handler: async ({ db }) => ({ body: await listVideos(db), cache: 300 }) },
+  { method: 'GET', pattern: /^\/api\/public\/issues$/, handler: async ({ db }) => ({ body: await listIssues(db), cache: 300 }) },
   {
     method: 'GET',
     pattern: /^\/api\/public\/music$/,
