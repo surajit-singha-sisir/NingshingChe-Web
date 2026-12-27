@@ -17,7 +17,8 @@ Vercel, the database sits behind an API, and the browser never holds a key.
 npm install
 cp .env.example .env.local    # then fill in the two secrets
 npm run dev                   # http://localhost:5173 — SSR, /api and HMR
-npm run build                 # typecheck → client build → SSR bundle → static pages → metadata
+npm run build                 # typecheck → client build → SSR bundle → template → prune (Vercel)
+npm run build:static          # same, then static pages + metadata (GitHub Pages)
 ```
 
 `npm run dev` renders on the server exactly as production does — the middleware in
@@ -81,7 +82,7 @@ because there is no API behind it to fetch from.
 
 ## Deploying
 
-Vercel is the deployment: static assets from `dist/`, `api/[...path].ts` for the
+Vercel is the deployment: static assets from `dist/`, `api/router.ts` for the
 API, `api/ssr.ts` for every page. See `DEPLOY.md`.
 
 GitHub Pages still builds the same sources and serves the static copy (the app

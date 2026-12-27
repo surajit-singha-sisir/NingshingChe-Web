@@ -1,12 +1,13 @@
 # Deploying to Vercel
 
 The site is a Vue 3 + TypeScript app built by Vite and **rendered on the server**:
-`api/ssr.ts` answers every page, `api/[...path].ts` answers `/api/*`. Both hold
+`api/ssr.ts` answers every page, `api/router.ts` answers `/api/*`. Both hold
 the Supabase service key; the browser never receives one.
 
 ## Server rendering
 
-`npm run build` produces two bundles from one source tree:
+`npm run build` produces two bundles from one source tree (and `npm run build:static`
+adds the pre-rendered documents the static host needs):
 
 | Output | Built by | What it is |
 |---|---|---|
@@ -37,18 +38,40 @@ variables set for Production, Preview and Development:
 | `API_ALLOWED_ORIGINS` | `https://ningshingche.com,https://www.ningshingche.com,https://ningshingche-web.vercel.app` |
 | `AUTH_TOKEN_TTL_SECONDS` | `900` |
 
-Two steps are left, and both need you rather than an automated token:
+It builds from `surajit-singha-sisir/NingshingChe-Web` (`main`) and serves
+production on `ningshingche.com`, with `www` redirecting to it (308). DNS is at
+Cloudflare, **DNS only** — no proxy in front of Vercel, or the certificate is
+never issued for the hostname:
 
-1. **Connect the repository.** Linking it failed with
-   `You need admin or write access to the repository "NingshingChe-Web"` — the
-   Vercel GitHub app is not installed on that repository. Do one of:
-   - GitHub → **Settings → Applications → Vercel → Configure → Repository
-     access** → allow `sisir-sinha/NingshingChe-Web`, then Vercel → project
-     **Settings → Git → Connect Repository**; or
-   - `npx vercel link` then `npx vercel --prod` from a clone on your machine.
-2. **Add the two secrets** (`SUPABASE_SERVICE_ROLE_KEY`, `AUTH_JWT_SECRET`) — see
-   the next section. Until they exist, `/api` answers 503 and every content
-   page shows its error state.
+| Type | Name | Value |
+|---|---|---|
+| `A` | `@` | `216.198.79.1`, `64.29.17.1` |
+| `CNAME` | `www` | `f2e220d4e5bd4e84.vercel-dns-017.com` |
+
+Two things are left, and both need you rather than an automated token:
+
+1. **Add the two secrets** (`SUPABASE_SERVICE_ROLE_KEY`, `AUTH_JWT_SECRET`) — see
+   the next section. Until they exist, `/api/health` reports
+   `configured: false` and staff sign-in and the console stay closed; public
+   reads work, because they use the publishable key.
+
+2. **Optionally connect the repository** (project → **Settings → Git**), so a
+   push deploys on its own. Until then a deployment is created by API after each
+   push.
+
+### How a request is routed
+
+`vercel.json` sends `/api/(.*)` to `api/router.ts` and everything else to
+`api/ssr.ts`, both via a `__path` query parameter. The function is not named
+`[...path].ts` because a bracketed catch-all did not match more than one
+segment on this project — `/api/health` arrived, `/api/public/home` 404'd at
+the edge.
+
+The `npm run build` that Vercel runs ends with `scripts/prune-static.mjs`, which
+deletes the pre-rendered documents from `dist/`. Vercel serves a matching file
+*before* applying a rewrite, so leaving them there made the home page answer
+with the bare shell and every other page with an old snapshot. `dist/dashboard/`
+is kept — it is a separate app with its own documents.
 
 ## 1. Import the project (if you recreate it instead)
 
@@ -93,7 +116,7 @@ time instead (`npm run prerender`) and the client does full page loads there.
 Build it with:
 
 ```bash
-VITE_STATIC_HOST=1 npm run build
+VITE_STATIC_HOST=1 npm run build:static
 npm run prerender      # 247 documents, one per URL, plus dist/404.html
 ```
 
@@ -133,5 +156,5 @@ to drift. `.env.local` is git-ignored.
 npm run typecheck        # tsc --noEmit over src, api and the server
 npm run test:api         # 17 tests: tokens, guards, draft filters, CORS, caps
 npm run test:dashboard   # 37 tests: the Database console and its data tools
-npm run build            # sitemap → typecheck → vite → static pages → metadata
+npm run build:static     # sitemap → typecheck → vite → static pages → metadata
 ```
