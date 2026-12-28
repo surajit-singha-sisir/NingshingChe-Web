@@ -47,7 +47,7 @@ onBeforeUnmount(() => { instance?.destroy(true, true); instance = null; });
             <p class="line-clamp-2 max-w-2xl text-sm text-white/85 sm:text-base">{{ slide.excerpt }}</p>
             <div class="mt-1 flex flex-wrap items-center gap-3">
               <router-link class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-saffron" :to="slide.path">পড়ুন <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i></router-link>
-              <span class="text-xs text-white/80">{{ slide.author }} · {{ slide.date }}</span>
+              <span class="text-xs text-white/80"><router-link v-if="slide.author" class="transition hover:underline" :to="`/author/${encodeURIComponent(slide.author)}`">{{ slide.author }}</router-link><span v-else>নিংশিং চে</span> · {{ slide.date }}</span>
             </div>
           </div>
         </div>

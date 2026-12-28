@@ -33,7 +33,7 @@ function play(): void {
         <span v-else class="cassette-cover cassette-cover-fallback" aria-hidden="true"><i class="fa-solid fa-music"></i></span>
         <div class="cassette-copy">
           <span class="cassette-kicker">Ningshing Che · Side A</span>
-          <p class="cassette-title">{{ track.title }}</p>
+          <p class="cassette-title" :title="track.title">{{ track.title }}</p>
           <p class="cassette-artist">{{ track.artist || 'অজানা শিল্পী' }}</p>
         </div>
       </div>
@@ -66,7 +66,12 @@ function play(): void {
 
 <style scoped>
 .cassette-card {
+  width: 100%;
+  max-width: 360px;
   min-width: 0;
+  container-name: cassette;
+  container-type: inline-size;
+  margin-inline: auto;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -78,6 +83,9 @@ function play(): void {
   border-color: var(--brand);
 }
 .cassette-shell {
+  display: flex;
+  aspect-ratio: 3 / 2;
+  flex-direction: column;
   margin: 10px;
   padding: 12px;
   overflow: hidden;
@@ -181,7 +189,8 @@ function play(): void {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 9px;
+  margin-top: auto;
+  padding-top: 9px;
   color: #d6bea0;
   font-size: 10px;
 }
@@ -238,5 +247,79 @@ function play(): void {
 .cassette-icon.is-cached {
   border-color: var(--brand);
   color: var(--brand);
+}
+
+@container cassette (max-width: 359px) {
+  .cassette-shell {
+    padding: 8px;
+  }
+  .cassette-label {
+    gap: 7px;
+    padding: 6px;
+  }
+  .cassette-cover {
+    width: 44px;
+    height: 44px;
+  }
+  .cassette-window {
+    gap: 7px;
+    margin-top: 8px;
+    padding: 6px 9px;
+  }
+  .cassette-reel {
+    width: 32px;
+    height: 32px;
+    border-width: 2px;
+  }
+  .cassette-reel::after {
+    inset: 10px;
+  }
+  .cassette-meta {
+    padding-top: 6px;
+    font-size: 9px;
+  }
+}
+
+@container cassette (max-width: 319px) {
+  .cassette-shell {
+    padding: 6px;
+  }
+  .cassette-label {
+    gap: 6px;
+    padding: 4px;
+  }
+  .cassette-cover {
+    width: 32px;
+    height: 32px;
+  }
+  .cassette-kicker {
+    display: none;
+  }
+  .cassette-title {
+    font-size: 11px;
+    line-height: 1.25;
+    -webkit-line-clamp: 1;
+  }
+  .cassette-artist {
+    margin-top: 2px;
+    font-size: 9px;
+    line-height: 1.3;
+  }
+  .cassette-window {
+    gap: 6px;
+    margin-top: 6px;
+    padding: 4px 7px;
+  }
+  .cassette-reel {
+    width: 26px;
+    height: 26px;
+  }
+  .cassette-reel::after {
+    inset: 8px;
+  }
+  .cassette-meta {
+    padding-top: 4px;
+    font-size: 8px;
+  }
 }
 </style>

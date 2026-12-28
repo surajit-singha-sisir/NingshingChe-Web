@@ -42,6 +42,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/reset-password', name: 'reset-password', component: () => import('./pages/ResetPasswordPage.vue') },
   { path: '/auth/callback', name: 'auth-callback', component: () => import('./pages/AuthCallbackPage.vue') },
   { path: '/:year(\\d{4})/:month(\\d{2})/:slug', name: 'article', component: () => import('./pages/ArticlePage.vue') },
+  { path: '/info', name: 'info', component: () => import('./pages/InfoPage.vue') },
   { path: '/about-us', name: 'about', component: () => import('./pages/StaticPage.vue'), props: { source: 'about' } },
   { path: '/contact', name: 'contact', component: () => import('./pages/StaticPage.vue'), props: { source: 'contact' } },
   { path: '/social-activities', name: 'social', component: () => import('./pages/StaticPage.vue'), props: { source: 'social' } },

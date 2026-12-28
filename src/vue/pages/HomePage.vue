@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AsyncState from '../components/AsyncState.vue';
+import AdvancedMusicPlayer from '../components/AdvancedMusicPlayer.vue';
 import ArticleCard from '../components/ArticleCard.vue';
 import ArticleRow from '../components/ArticleRow.vue';
 import BookCard from '../components/BookCard.vue';
@@ -15,8 +16,9 @@ import { useMeta } from '../composables/useMeta';
 import { initializeAuth, useAuth } from '../composables/useAuth';
 import { readerApi, type ContributorRpc, type ForumDiscussionRpc } from '../readerApi';
 import { initializeMusicPlayer } from '../composables/useMusicPlayer';
-import { useReaderLibrary } from '../composables/useReaderLibrary';
-import { bn, img } from '../../utils';
+import { initializeReaderLibrary, useReaderLibrary } from '../composables/useReaderLibrary';
+import { cacheTrack, cachedTrackIds, removeCachedTrack } from '../composables/useMusicOffline';
+import { bn, img, toast } from '../../utils';
 import type { Book, Track, VideoItem } from '../types';
 
 const { data, status, error, reload } = useAsync(() => api.home());
@@ -47,6 +49,8 @@ const forumLatest = ref<ForumDiscussionRpc[]>([]);
 const contributors = ref<ContributorRpc[]>([]);
 const contributorMonth = ref('');
 const readerError = ref('');
+const musicError = ref('');
+const offlineIds = ref<string[]>([]);
 const selectedGallery = ref<number | null>(null);
 const selectedVideo = ref<VideoItem | null>(null);
 
@@ -78,6 +82,8 @@ function galleryKey(event: KeyboardEvent): void {
 }
 onMounted(() => {
   initializeMusicPlayer();
+  initializeReaderLibrary();
+  offlineIds.value = cachedTrackIds();
   window.addEventListener('keydown', galleryKey);
   void initializeAuth();
 });
@@ -97,15 +103,40 @@ async function loadReaderSections(): Promise<void> {
   }
   if (forum.status === 'rejected' && board.status === 'rejected') readerError.value = 'পাঠকের অংশ এখন লোড হচ্ছে না।';
 }
-watch(user, (value) => { if (value) void loadReaderSections(); else { forumLatest.value = []; contributors.value = []; } }, { immediate: true });
+watch(user, (value) => {
+  if (value) { void loadReaderSections(); void syncLoved(); }
+  else { forumLatest.value = []; contributors.value = []; }
+}, { immediate: true });
 
-function loveTrack(track: Track): void {
+async function loveTrack(track: Track): Promise<void> {
   const next = !library.isLoved(track.id);
   library.setLoved(track.id, next);
-  void readerApi.toggleMusicLove(track.id, next).catch(() => {
-    // The browser copy remains useful when a reader is offline; the next signed-in
-    // sync can reconcile it with music_loves.
-  });
+  musicError.value = '';
+  if (!user.value) return;
+  try { await readerApi.toggleMusicLove(track.id, next); }
+  catch { musicError.value = 'সার্ভারে পছন্দ সিঙ্ক করা যায়নি; এই ব্রাউজারে সংরক্ষিত আছে।'; }
+}
+async function downloadTrack(track: Track): Promise<void> {
+  musicError.value = '';
+  try {
+    if (offlineIds.value.includes(track.id)) {
+      await removeCachedTrack(track);
+      toast('অফলাইন কপি সরানো হয়েছে');
+    } else {
+      await cacheTrack(track);
+      toast('অফলাইনে শোনার জন্য সংরক্ষিত');
+    }
+    offlineIds.value = cachedTrackIds();
+  } catch (cause) {
+    musicError.value = cause instanceof Error ? cause.message : 'ডাউনলোড করা যায়নি।';
+  }
+}
+async function syncLoved(): Promise<void> {
+  if (!user.value) return;
+  try {
+    const ids = await readerApi.lovedTracks(user.value.id);
+    for (const id of ids) library.setLoved(id, true);
+  } catch { musicError.value = 'সার্ভারের পছন্দের তালিকা এখন লোড হচ্ছে না।'; }
 }
 </script>
 
@@ -208,9 +239,11 @@ function loveTrack(track: Track): void {
       </section>
 
       <section v-if="music.length" class="mt-8">
+        <AdvancedMusicPlayer />
+        <p v-if="musicError" class="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ musicError }}</p>
         <SectionHead title="সঙ্গীত" icon="fa-music" more="/music" />
         <InlineCarousel :items="musicItems" label="সঙ্গীত" :max-slides="2">
-          <CassetteTrackCard v-for="track in musicItems" :key="track.id" :track="track" :tracks="music" :loved="library.isLoved(track.id)" class="swiper-slide" @love="loveTrack" />
+          <CassetteTrackCard v-for="track in musicItems" :key="track.id" :track="track" :tracks="music" :loved="library.isLoved(track.id)" show-download :cached="offlineIds.includes(track.id)" class="swiper-slide" @love="loveTrack" @download="downloadTrack" />
         </InlineCarousel>
       </section>
 

@@ -22,7 +22,7 @@ export function safeLike(value: string): string {
     .trim();
 }
 
-export function plainText(html: string | null | undefined, max = 200): string {
+export function plainText(html: string | null | undefined, max: number | null = 200): string {
   const text = String(html ?? '')
     .replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
@@ -35,5 +35,5 @@ export function plainText(html: string | null | undefined, max = 200): string {
     .replace(/\s+/g, ' ')
     .trim();
   const chars = Array.from(text);
-  return chars.length > max ? `${chars.slice(0, max - 1).join('').trim()}…` : text;
+  return max !== null && chars.length > max ? `${chars.slice(0, max - 1).join('').trim()}…` : text;
 }

@@ -73,6 +73,14 @@ test('each route gets its own title, description and canonical', { skip }, async
   assert.match(contact, /<meta property="og:url" content="https:\/\/ningshingche\.com\/contact">/);
 });
 
+test('the information page has its own metadata and link directory', { skip }, async () => {
+  const { doc } = await renderPage('/info');
+  assert.match(doc, /<title>তথ্য ও লিংক \| নিংশিং চে<\/title>/);
+  assert.ok(doc.includes('rel="canonical" href="https://ningshingche.com/info"'));
+  assert.ok(doc.includes('পাঠকের অ্যাকাউন্ট'));
+  assert.ok(doc.includes('/my-dashboard'));
+});
+
 test('detail pages use their own loaded title, description and image', { skip }, async () => {
   const originalFetch = globalThis.fetch;
   const articleRow = {
@@ -87,21 +95,45 @@ test('detail pages use their own loaded title, description and image', { skip },
     body: '<p>আলোচনার নিজস্ব বর্ণনা।</p>', cover_image_url: 'https://images.example.test/forum.jpg',
     status: 'Publish', author_name: 'পাঠক', created_at: '2026-11-27T00:00:00Z',
   };
+  // Deliberately exceed the old 10,000-character cap: See more must not reveal
+  // a truncated biography with an ellipsis in place of its actual ending.
+  const biography = 'লেখকের বিস্তারিত বর্ণনা। '.repeat(500) + 'বর্ণনার শেষ লাইন।';
+  const authorRow = {
+    id: 'author-1', title: 'Test Author', image: 'https://images.example.test/author.jpg',
+    designation: 'সম্পাদক', description: biography, is_verified: true, location: 'ঢাকা',
+  };
   globalThis.fetch = async (input) => {
     const url = typeof input === 'string' ? input : input.url;
     const body = url.includes('/rest/v1/blogs') ? [articleRow]
+      : url.includes('/rest/v1/authors') ? [authorRow]
       : url.includes('/rest/v1/forum_discussions') ? [discussionRow] : [];
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) };
   };
   try {
     const { doc: article } = await renderPage('/2026/11/test.kehem');
     assert.match(article, /<title>পরীক্ষামূলক লেখা \| নিংশিং চে<\/title>/);
+    assert.ok(article.includes('<meta property="og:title" content="পরীক্ষামূলক লেখা - Test Author">'));
+    assert.ok(article.includes('<meta name="twitter:title" content="পরীক্ষামূলক লেখা - Test Author">'));
     assert.ok(article.includes('content="লেখার নিজস্ব বর্ণনা।"'));
     assert.ok(article.includes('property="og:image" content="https://images.example.test/article.jpg"'));
+    assert.ok(article.includes('href="/author/Test%20Author"'), 'article bylines link to the author profile');
 
     const { doc: author } = await renderPage('/author/Test%20Author');
     assert.ok(author.includes('property="og:image" content="https://images.example.test/author.jpg"'));
-    assert.ok(author.includes('content="Test Author — নিংশিং চে-র লেখা।"'));
+    assert.ok(author.includes('content="Test Author — নিংশিং চে-র লেখা।"'), 'existing author metadata is preserved');
+    assert.ok(author.includes('যাচাইকৃত লেখক'));
+    assert.ok(author.includes('See more'));
+    assert.ok(author.includes('বর্ণনার শেষ লাইন।'), 'the full biography is available for See more');
+
+    authorRow.is_verified = false;
+    const { doc: unverifiedAuthor } = await renderPage('/author/Test%20Author');
+    assert.ok(!unverifiedAuthor.includes('যাচাইকৃত লেখক'), 'the badge is conditional on verified data');
+    authorRow.is_verified = true;
+
+    const { doc: forumList } = await renderPage('/forum');
+    assert.ok(forumList.includes('https://images.example.test/forum.jpg'), 'forum rows include their thumbnail');
+    assert.ok(forumList.includes('hidden gap-3 sm:grid sm:grid-cols-3'), 'aggregate counters are hidden on mobile');
+    assert.ok(forumList.includes('hidden sm:inline-flex'), 'row counters are hidden on mobile');
 
     const { doc: topic } = await renderPage(`/forum/${discussionRow.id}`);
     assert.match(topic, /<title>ফোরামের নিজস্ব আলোচনা \| নিংশিং চে<\/title>/);

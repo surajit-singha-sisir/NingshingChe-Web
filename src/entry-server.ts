@@ -112,7 +112,7 @@ export async function publicRoutes(): Promise<string[]> {
     '/', '/recent', '/featured', '/lekhok', '/pdf', '/forum', '/music',
     '/explore', '/gallery', '/videos', '/issues', '/contributors',
     '/saved', '/history', '/settings', '/my-dashboard',
-    '/about-us', '/contact', '/social-activities', '/blog_submission', '/privacy-policy', '/delete-account',
+    '/info', '/about-us', '/contact', '/social-activities', '/blog_submission', '/privacy-policy', '/delete-account',
     '/search', '/login', '/register', '/profile', '/forgot-password', '/reset-password', '/auth/callback',
   ];
   const urls = new Set<string>(fixed);
@@ -169,8 +169,9 @@ function headTags(head: Head): string {
   const social = socialMetadataEnabled(head.canonical);
   if (social) {
     const image = absoluteImageUrl(head.image);
+    const socialTitle = head.socialTitle || head.title;
     tags.push(
-      `<meta property="og:title" content="${escapeHtml(head.title)}">`,
+      `<meta property="og:title" content="${escapeHtml(socialTitle)}">`,
       `<meta property="og:description" content="${escapeHtml(head.description)}">`,
       `<meta property="og:type" content="${head.type}">`,
       `<meta property="og:url" content="${escapeHtml(head.canonical)}">`,
@@ -180,7 +181,7 @@ function headTags(head: Head): string {
       `<meta property="og:image:secure_url" content="${escapeHtml(image)}">`,
       `<meta property="og:image:alt" content="${escapeHtml(head.title)}">`,
       `<meta name="twitter:card" content="summary_large_image">`,
-      `<meta name="twitter:title" content="${escapeHtml(head.title)}">`,
+      `<meta name="twitter:title" content="${escapeHtml(socialTitle)}">`,
       `<meta name="twitter:description" content="${escapeHtml(head.description)}">`,
       `<meta name="twitter:image" content="${escapeHtml(image)}">`,
       `<meta name="twitter:image:alt" content="${escapeHtml(head.title)}">`,

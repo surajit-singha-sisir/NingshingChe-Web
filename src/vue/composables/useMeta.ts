@@ -20,6 +20,8 @@ import {
  */
 export interface Meta {
   title: string;
+  /** Optional share-card title; defaults to the document title. */
+  socialTitle?: string;
   description?: string;
   image?: string;
   path?: string;
@@ -32,8 +34,10 @@ function resolveHeadOf(meta: Meta) {
   const title = !meta.title ? DEFAULT_TITLE
     : meta.title.includes(SITE_NAME) ? meta.title
     : `${meta.title} | ${SITE_NAME}`;
+  const socialTitle = meta.socialTitle || title;
   return {
     title,
+    socialTitle,
     description: meta.description || (meta.path && meta.path !== '/' && meta.title ? `${meta.title} — ${SITE_NAME}` : DEFAULT_DESCRIPTION),
     canonical: absoluteUrl(meta.path),
     type: meta.type ?? 'website',
@@ -83,7 +87,8 @@ export function useMeta(source: () => Meta): void {
       removeSocialMeta();
     } else {
       const image = absoluteImageUrl(head.image);
-      setMeta('meta[property="og:title"]', 'content', head.title);
+      const socialTitle = head.socialTitle || head.title;
+      setMeta('meta[property="og:title"]', 'content', socialTitle);
       setMeta('meta[property="og:description"]', 'content', head.description);
       setMeta('meta[property="og:type"]', 'content', head.type);
       setMeta('meta[property="og:url"]', 'content', head.canonical);
@@ -93,7 +98,7 @@ export function useMeta(source: () => Meta): void {
       setMeta('meta[property="og:image:secure_url"]', 'content', image);
       setMeta('meta[property="og:image:alt"]', 'content', head.title);
       setMeta('meta[name="twitter:card"]', 'content', 'summary_large_image');
-      setMeta('meta[name="twitter:title"]', 'content', head.title);
+      setMeta('meta[name="twitter:title"]', 'content', socialTitle);
       setMeta('meta[name="twitter:description"]', 'content', head.description);
       setMeta('meta[name="twitter:image"]', 'content', image);
       setMeta('meta[name="twitter:image:alt"]', 'content', head.title);

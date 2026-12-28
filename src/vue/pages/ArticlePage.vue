@@ -33,9 +33,14 @@ let mounted = false;
 const html = computed(() => sanitizeHtml(data.value?.content ?? ''));
 const loaded = computed(() => status.value === 'ready' && Boolean(data.value));
 const saved = computed(() => data.value ? library.isSaved('article', data.value.id) : false);
+const socialTitle = computed(() => {
+  const article = data.value;
+  if (!article?.title) return undefined;
+  return article.author ? `${article.title} - ${article.author}` : article.title;
+});
 
 useMeta(() => ({
-  title: data.value?.title ?? '', description: data.value?.seoDescription || data.value?.excerpt || '',
+  title: data.value?.title ?? '', socialTitle: socialTitle.value, description: data.value?.seoDescription || data.value?.excerpt || '',
   image: data.value?.image || undefined, path: data.value?.path ?? route.path, type: 'article', publishedTime: data.value?.iso,
 }));
 
@@ -134,7 +139,7 @@ async function removeComment(comment: Comment): Promise<void> {
           <router-link v-if="data.category" class="w-fit text-xs font-bold uppercase tracking-wider text-brand" :to="`/category/${encodeURIComponent(data.category)}`">{{ data.category }}</router-link>
           <h1 class="text-3xl font-extrabold leading-tight text-ink sm:text-4xl lg:text-5xl">{{ data.title }}</h1>
           <p v-if="data.subtitle" class="text-base leading-7 text-muted sm:text-lg">{{ data.subtitle }}</p>
-          <div class="flex flex-wrap gap-x-4 gap-y-2 border-y border-line py-3 text-sm text-muted"><span>{{ data.author || 'নিংশিং চে' }}</span><span>{{ data.date }}</span><span>{{ bn(data.minutes) }} মিনিট পাঠ</span><span v-if="data.views">{{ bn(data.views) }} পাঠ</span></div>
+          <div class="flex flex-wrap gap-x-4 gap-y-2 border-y border-line py-3 text-sm text-muted"><router-link v-if="data.author" class="font-semibold text-link transition hover:underline" :to="`/author/${encodeURIComponent(data.author)}`">{{ data.author }}</router-link><span v-else>নিংশিং চে</span><span>{{ data.date }}</span><span>{{ bn(data.minutes) }} মিনিট পাঠ</span><span v-if="data.views">{{ bn(data.views) }} পাঠ</span></div>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="nc-icon-button" :aria-label="saved ? 'সংরক্ষণ সরান' : 'লেখা সংরক্ষণ'" :aria-pressed="saved" @click="toggleSave"><i :class="saved ? 'fa-solid fa-bookmark text-brand' : 'fa-regular fa-bookmark'" aria-hidden="true"></i></button>
             <button type="button" class="nc-icon-button" aria-label="লেখা ছোট করুন" @click="changeFont(-0.1)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>

@@ -17,7 +17,7 @@ withDefaults(defineProps<{ article: Article; size?: 'default' | 'wide' | 'compac
       <h3 :class="['font-bold leading-relaxed text-ink', size === 'compact' ? 'text-base' : 'text-lg sm:text-xl']"><router-link class="line-clamp-3 transition hover:text-link" :to="article.path">{{ article.title }}</router-link></h3>
       <p v-if="article.excerpt" class="line-clamp-3 text-sm leading-6 text-muted">{{ article.excerpt }}</p>
       <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 text-xs text-muted">
-        <span>{{ article.author || 'নিংশিং চে' }}</span><span>{{ article.date }}</span><span>{{ article.minutes }} মিনিট</span>
+        <router-link v-if="article.author" class="transition hover:text-link hover:underline" :to="`/author/${encodeURIComponent(article.author)}`">{{ article.author }}</router-link><span v-else>নিংশিং চে</span><span>{{ article.date }}</span><span>{{ article.minutes }} মিনিট</span>
       </div>
     </div>
   </article>

@@ -16,7 +16,7 @@ async function table(query) {
 
 const loc = (path) => origin + path.normalize('NFC').split('/').map(encodeURIComponent).join('/');
 const entry = (path, lastmod) => `  <url><loc>${loc(path === '/' ? '/' : path.replace(/\/+$/, '') + '/')}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`;
-const pages = ['/', '/recent', '/featured', '/lekhok', '/pdf', '/forum', '/music', '/about-us', '/contact', '/social-activities', '/blog_submission', '/privacy-policy', '/delete-account'];
+const pages = ['/', '/recent', '/featured', '/lekhok', '/pdf', '/forum', '/music', '/info', '/about-us', '/contact', '/social-activities', '/blog_submission', '/privacy-policy', '/delete-account'];
 
 try {
   const [blogs, authors, books, threads, allCategories, readerArticles] = await Promise.all([

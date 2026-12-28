@@ -10,6 +10,8 @@ import { DEFAULT_DESCRIPTION, DEFAULT_TITLE, absoluteUrl } from '../meta';
  */
 export interface Head {
   title: string;
+  /** Optional share-card title; defaults to the document title. */
+  socialTitle?: string;
   description: string;
   canonical: string;
   type: 'website' | 'article';

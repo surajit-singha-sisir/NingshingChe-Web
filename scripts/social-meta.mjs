@@ -20,6 +20,11 @@ const removeSocialMeta = (html) => html.replace(/<meta\s+(?:property|name)="(?:o
 const encode = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const plain = (s = '') => he.decode(String(s).replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/gu, ' ').trim();
 const short = (s, max = 200) => { const chars = Array.from(plain(s)); return chars.length > max ? chars.slice(0, max - 1).join('').trim() + '…' : chars.join(''); };
+const articleShareTitle = (title, author) => {
+  const cleanTitle = String(title || '').normalize('NFC').trim();
+  const cleanAuthor = String(author || '').normalize('NFC').trim();
+  return cleanTitle && cleanAuthor ? `${cleanTitle} - ${cleanAuthor}` : cleanTitle || cleanAuthor;
+};
 function imageUrl(value) {
   try {
     const url = new URL(value || logo, `${origin}/${base ? `${base}/` : ''}`);
@@ -40,6 +45,7 @@ const metaTag = (html, attr, name, value) => {
 };
 function markup(html, item) {
   const title = item.title || `${site} - বিষ্ণুপ্রিয়া মণিপুরি তথ্যকোষ`;
+  const socialTitle = item.socialTitle || title;
   const description = short(item.description) || siteDescription;
   const url = item.canonical || canonical(item.path);
   const image = imageUrl(item.image);
@@ -48,11 +54,11 @@ function markup(html, item) {
   html = metaTag(html, 'name', 'description', description);
   if (social) {
     for (const [attribute, name, value] of [
-      ['property', 'og:title', title], ['property', 'og:description', description],
+      ['property', 'og:title', socialTitle], ['property', 'og:description', description],
       ['property', 'og:type', item.type || 'website'], ['property', 'og:url', url],
       ['property', 'og:site_name', site], ['property', 'og:locale', defaultLocale],
       ['property', 'og:image', image], ['property', 'og:image:secure_url', image], ['property', 'og:image:alt', title],
-      ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title],
+      ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', socialTitle],
       ['name', 'twitter:description', description], ['name', 'twitter:image', image], ['name', 'twitter:image:alt', title],
     ]) html = metaTag(html, attribute, name, value);
   } else {
@@ -90,6 +96,7 @@ const fixed = [
   page('gallery', 'ছবি ঘর', 'নিংশিং চে-র ছবি ও শিল্পকর্মের সংগ্রহ।'),
   page('videos', 'ভিডিও আর্কাইভ', 'নিংশিং চে-র ভিডিও ও শিক্ষা আর্কাইভ।'),
   page('issues', 'বার্ষিক সংখ্যা', 'নিংশিং চে-র প্রকাশিত বার্ষিক সংখ্যাগুলোর লেখা।'),
+  page('info', 'তথ্য ও লিংক', 'নিংশিং চে-র লেখা, কমিউনিটি ও পাঠকের অ্যাকাউন্টের লিংক।'),
   page('about-us', 'আমার সম্পর্কে', siteDescription),
   page('social-activities', 'সামাজিক কার্যক্রম', siteDescription),
   page('blog_submission', 'লেখা জমাদান', `সম্পাদকের পর্যালোচনার জন্য লেখা জমা দিন — ${site}`, '', { private: true }),
@@ -135,14 +142,14 @@ try {
   setImage('gallery', galleries[0]?.image);
   setImage('videos', videos[0]?.thumbnail_url);
   for (const reader of readers) if (/^[0-9a-f-]{36}$/i.test(reader.id)) pages.push(page(`reader/${reader.id}`, 'পাঠকের প্রোফাইল', `নিংশিং চে পাঠকের প্রোফাইল`, '', { private: true }));
-  for (const r of readerArticles) if (/^[0-9a-f-]{36}$/i.test(r.id)) pages.push(page(`reader-article/${r.id}`, r.title, short(r.seo_description || r.content_title || r.content) || r.title, r.thumbnail, { type: 'article', published: r.reviewed_at || r.created_at }));
+  for (const r of readerArticles) if (/^[0-9a-f-]{36}$/i.test(r.id)) pages.push(page(`reader-article/${r.id}`, r.title, short(r.seo_description || r.content_title || r.content) || r.title, r.thumbnail, { type: 'article', published: r.reviewed_at || r.created_at, socialTitle: articleShareTitle(r.title, r.writer_name) }));
   for (const b of blogs) {
     const day = String(b.published_date || b.created_at || '').slice(0, 10);
     const slug = String(b.slug || '').normalize('NFC').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !slug || slug.includes('/')) continue;
     const path = `${day.slice(0, 4)}/${day.slice(5, 7)}/${slug}.kehem`;
     const desc = short(b.seo_description || b.sub_title || b.content) || `${b.title} — ${b.author_name || site}`;
-    pages.push(page(path, b.title, desc, b.image, { type: 'article', published: b.published_date || b.created_at }));
+    pages.push(page(path, b.title, desc, b.image, { type: 'article', published: b.published_date || b.created_at, socialTitle: articleShareTitle(b.title, b.author_name) }));
   }
   const authorNames = new Set(authors.map((a) => String(a.title || '').normalize('NFC').trim()));
   for (const r of readerArticles) {

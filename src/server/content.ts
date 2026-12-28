@@ -313,7 +313,9 @@ export async function listAuthors(db: Db) {
     name: nfc(row.title),
     role: nfc(row.designation),
     image: row.image || '',
-    bio: plainText(row.description, 240),
+    // Keep the complete public biography so the profile's See more control can
+    // reveal it instead of returning an already-truncated description.
+    bio: plainText(row.description, null),
     verified: Boolean(row.is_verified),
     location: nfc(row.location),
     count: counts.get(nfc(row.title)) ?? 0,

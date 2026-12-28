@@ -3,11 +3,13 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AsyncState from '../components/AsyncState.vue';
 import ArticleCard from '../components/ArticleCard.vue';
+import AuthorProfileCard from '../components/AuthorProfileCard.vue';
 import InlineCarousel from '../components/InlineCarousel.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
 import { bn } from '../../utils';
+import type { AuthorProfile } from '../types';
 
 const props = defineProps<{ mode: 'recent' | 'featured' | 'category' | 'tag' | 'author' | 'search' | 'issue'; name?: string; year?: number }>();
 const route = useRoute();
@@ -55,6 +57,25 @@ const { data, status, error, reload } = useAsync(
   [params]
 );
 
+const isAuthor = computed(() => props.mode === 'author');
+const authorName = computed(() => props.name ?? '');
+const { data: authorData } = useAsync(
+  () => (isAuthor.value ? api.authors() : Promise.resolve([])),
+  [isAuthor, authorName]
+);
+const authorProfile = computed<AuthorProfile | null>(() => {
+  if (!isAuthor.value) return null;
+  const name = authorName.value.normalize('NFC').trim();
+  const found = authorData.value?.find((author) => author.name.normalize('NFC').trim() === name);
+  if (found) return found;
+  const first = data.value?.items?.[0];
+  if (!first?.author) return null;
+  return {
+    id: '', name: first.author, role: '', image: first.authorImage || '', bio: '',
+    verified: false, location: '', count: data.value?.total ?? 0,
+  };
+});
+
 const description = computed(() => {
   const first = data.value?.items?.[0];
   if (props.mode === 'category' && props.name) return `${props.name} — নিংশিং চে-র লেখা।`;
@@ -83,8 +104,10 @@ watch([() => props.name, () => props.year], () => { page.value = 1; void reload(
 
 <template>
   <div class="nc-container nc-page">
+    <AuthorProfileCard v-if="authorProfile" :author="authorProfile" class="mb-8" />
     <header class="mb-6 grid gap-2">
-      <h1 class="nc-heading">{{ heading }}</h1>
+      <h1 v-if="!authorProfile" class="nc-heading">{{ heading }}</h1>
+      <h2 v-else class="nc-heading">লেখকের লেখা</h2>
       <p v-if="data" class="nc-subheading">{{ bn(data.total) }} টি লেখা</p>
     </header>
 

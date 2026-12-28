@@ -15,7 +15,7 @@ withDefaults(defineProps<{ article: Article; index?: number }>(), { index: undef
     <div class="min-w-0 flex-1">
       <p v-if="article.category" class="text-xs font-bold text-brand">{{ article.category }}</p>
       <h3 class="mt-1 line-clamp-2 text-base font-bold leading-6 text-ink sm:text-lg"><router-link :to="article.path" class="transition hover:text-link">{{ article.title }}</router-link></h3>
-      <p class="mt-1 text-xs text-muted">{{ article.author || 'নিংশিং চে' }} · {{ article.date }} · {{ article.minutes }} মিনিট</p>
+      <p class="mt-1 text-xs text-muted"><router-link v-if="article.author" class="transition hover:text-link hover:underline" :to="`/author/${encodeURIComponent(article.author)}`">{{ article.author }}</router-link><span v-else>নিংশিং চে</span> · {{ article.date }} · {{ article.minutes }} মিনিট</p>
     </div>
   </article>
 </template>

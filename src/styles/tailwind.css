@@ -291,4 +291,14 @@
   .article__body {
     font-size: 1rem;
   }
+
+  /* Mobile reading keeps a readable side margin and a larger default font.
+     Desktop retains the original 80% reading column. */
+  .article-reading {
+    width: 90%;
+  }
+
+  .article-reading .article__body {
+    font-size: calc(1.25rem * var(--reader-font-scale));
+  }
 }
