@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import AsyncState from '../components/AsyncState.vue';
 import CassetteTrackCard from '../components/CassetteTrackCard.vue';
-import InlineCarousel from '../components/InlineCarousel.vue';
 import AdvancedMusicPlayer from '../components/AdvancedMusicPlayer.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
@@ -50,6 +49,17 @@ const visibleTracks = computed(() => {
   if (term) list = list.filter((track) => [track.title, track.artist, track.album, track.genre, track.lyrics].some((value) => value?.toLocaleLowerCase('bn').includes(term)));
   return list;
 });
+const pageSize = 12;
+const currentPage = ref(1);
+const pageCount = computed(() => Math.max(1, Math.ceil(visibleTracks.value.length / pageSize)));
+const paginatedTracks = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  return visibleTracks.value.slice(start, start + pageSize);
+});
+watch([tab, query, facet, tracks], () => { currentPage.value = 1; });
+watch(pageCount, (count) => {
+  if (currentPage.value > count) currentPage.value = count;
+});
 const lovedTracks = computed(() => tracks.value.filter((track) => library.isLoved(track.id)));
 const queuedTracks = computed(() => player.queue.value);
 const playlistPanels = computed(() => [
@@ -71,7 +81,21 @@ const playlistPanels = computed(() => [
   },
 ]);
 
-function selectTab(id: string): void { tab.value = id; facet.value = ''; }
+function selectTab(id: string): void {
+  tab.value = id;
+  facet.value = '';
+  currentPage.value = 1;
+}
+function goToPage(pageNumber: number): void {
+  if (!Number.isFinite(pageNumber)) return;
+  currentPage.value = Math.min(pageCount.value, Math.max(1, Math.trunc(pageNumber)));
+  if (typeof document !== 'undefined') {
+    document.getElementById('music-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+function changePage(event: Event): void {
+  goToPage(Number((event.target as HTMLSelectElement).value));
+}
 function play(track: Track): void {
   const queue = visibleTracks.value.length ? visibleTracks.value : tracks.value;
   library.addHistory({ kind: 'track', id: track.id, title: track.title, path: `/music?track=${track.id}`, image: track.image, meta: track.artist, date: new Date().toISOString() });
@@ -144,9 +168,24 @@ onMounted(() => {
     </div>
 
     <AsyncState :status="status" :error="error" variant="music" @retry="reload">
-      <InlineCarousel v-if="visibleTracks.length" :items="visibleTracks" label="সঙ্গীত" :max-slides="2">
-        <CassetteTrackCard v-for="track in visibleTracks" :key="track.id" :track="track" :tracks="visibleTracks" :loved="library.isLoved(track.id)" show-download :cached="offlineIds.includes(track.id)" class="swiper-slide" @love="loveTrack" @download="downloadTrack" />
-      </InlineCarousel>
+      <div v-if="visibleTracks.length">
+        <ul id="music-list" class="grid scroll-mt-6 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <li v-for="track in paginatedTracks" :key="track.id" class="min-w-0">
+            <CassetteTrackCard :track="track" :tracks="visibleTracks" :loved="library.isLoved(track.id)" show-download :cached="offlineIds.includes(track.id)" @love="loveTrack" @download="downloadTrack" />
+          </li>
+        </ul>
+        <nav v-if="pageCount > 1" class="mt-6 flex flex-wrap items-center justify-center gap-2" aria-label="সঙ্গীত পৃষ্ঠা">
+          <button type="button" class="min-h-10 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink2 transition hover:border-brand disabled:opacity-50" :disabled="currentPage === 1" @click="goToPage(currentPage - 1)">পূর্ববর্তী</button>
+          <label class="flex min-h-10 items-center gap-2 text-sm text-muted">
+            <span>পৃষ্ঠা</span>
+            <select class="rounded-xl border border-line bg-surface px-3 py-2 text-ink outline-none focus:border-brand" :value="currentPage" aria-label="সঙ্গীত পৃষ্ঠা নির্বাচন" @change="changePage">
+              <option v-for="pageNumber in pageCount" :key="pageNumber" :value="pageNumber">{{ bn(pageNumber) }}</option>
+            </select>
+            <span>/ {{ bn(pageCount) }}</span>
+          </label>
+          <button type="button" class="min-h-10 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink2 transition hover:border-brand disabled:opacity-50" :disabled="currentPage === pageCount" @click="goToPage(currentPage + 1)">পরবর্তী</button>
+        </nav>
+      </div>
       <div v-else class="nc-empty">
         <i class="fa-solid fa-music text-3xl text-brand" aria-hidden="true"></i>
         <p v-if="tab === 'offline'">এখনো কোনো গান অফলাইনে সংরক্ষণ করা হয়নি। গানের পাশে ডাউনলোড আইকনে চাপুন।</p>
@@ -155,12 +194,12 @@ onMounted(() => {
       </div>
     </AsyncState>
 
-    <InlineCarousel v-if="tab === 'playlists'" :items="playlistPanels" label="প্লেলিস্ট" :max-slides="2">
-      <section v-for="panel in playlistPanels" :key="panel.id" class="swiper-slide rounded-2xl border border-line bg-surface p-5">
+    <div v-if="tab === 'playlists'" class="grid gap-4 md:grid-cols-2">
+      <section v-for="panel in playlistPanels" :key="panel.id" class="rounded-2xl border border-line bg-surface p-5">
         <h2 class="text-xl font-bold text-ink">{{ panel.title }}</h2>
         <p class="mt-2 text-sm text-muted">{{ bn(panel.tracks.length) }} টি গান · {{ panel.description }}</p>
         <button type="button" :class="['mt-4', panel.id === 'loved' ? 'nc-btn-primary' : 'nc-btn-secondary']" :disabled="!panel.tracks.length" @click="panel.tracks[0] && play(panel.tracks[0])"><i :class="['fa-solid', panel.icon]" aria-hidden="true"></i> {{ panel.action }}</button>
       </section>
-    </InlineCarousel>
+    </div>
   </div>
 </template>

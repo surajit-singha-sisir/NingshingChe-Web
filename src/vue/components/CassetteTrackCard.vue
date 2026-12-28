@@ -67,7 +67,7 @@ function play(): void {
 <style scoped>
 .cassette-card {
   width: 100%;
-  max-width: 360px;
+  max-width: 280px;
   min-width: 0;
   container-name: cassette;
   container-type: inline-size;
