@@ -5506,6 +5506,17 @@
         "check": null,
         "editable": true,
         "addedIn": "038_music_bn_fields.sql"
+      },
+      {
+        "name": "status",
+        "type": "t",
+        "nullable": false,
+        "pk": false,
+        "default": "'Published'",
+        "unique": false,
+        "check": null,
+        "editable": true,
+        "addedIn": "070_ugc_admin_approval.sql"
       }
     ],
     "audit": false,

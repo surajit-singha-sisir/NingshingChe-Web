@@ -349,7 +349,7 @@ export async function listMusic(db: Db, limit = 100) {
     id: string; title: string; artist: string; album: string; genre: string; audio_url: string;
     thumbnail_url: string; duration_seconds: number; lyrics: string; video_link: string; love_count: number;
     views_count: number; bn_title: string; bn_artist: string;
-  }>('music_tracks', { order: 'sort_order.asc.nullslast', limit: Math.min(Math.max(limit, 1), 200) });
+  }>('music_tracks', { filters: { status: 'eq.Published' }, order: 'sort_order.asc.nullslast', limit: Math.min(Math.max(limit, 1), 200) });
   return rows.map((row) => ({
     id: row.id,
     title: nfc(row.bn_title) || nfc(row.title),

@@ -1539,11 +1539,11 @@ html[data-density="compact"] .article-cell > img, html[data-density="compact"] .
    each answer, and one row per thread on the overview.
    --------------------------------------------------------------------------- */
 
-.forum-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+.forum-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; }
 .forum-stat { border: 1px solid var(--border); border-radius: 13px; padding: 14px 16px; background: var(--surface-subtle); }
 .forum-stat strong { display: block; font-size: 1.4rem; font-weight: 760; }
 .forum-stat span { color: var(--muted-foreground); font-size: .72rem; }
-.forum-stat.is-waiting strong { color: var(--warning); }
+.forum-stat.is-waiting strong, .forum-stat.is-pending strong { color: var(--warning); }
 
 .forum-thread { display: grid; gap: 14px; }
 .forum-thread .details-grid { margin: 0; }

@@ -111,7 +111,8 @@ async function submitComment(): Promise<void> {
   try {
     await readerApi.submitComment({ blogId: data.value!.id, blogTitle: data.value!.title, name: user.value.name, email: user.value.email, content: commentText.value.trim(), avatarUrl: user.value.avatarUrl, userId: user.value.id });
     commentText.value = '';
-    commentMessage.value = 'মন্তব্য পর্যালোচনার জন্য জমা হয়েছে। অনুমোদনের পর দেখা যাবে।';
+    commentMessage.value = 'মন্তব্য প্রকাশিত হয়েছে।';
+    await refreshComments();
   } catch { commentError.value = 'মন্তব্য জমা দেওয়া যায়নি। আবার চেষ্টা করুন।'; }
   finally { commentBusy.value = false; }
 }

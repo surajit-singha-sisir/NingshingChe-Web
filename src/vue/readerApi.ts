@@ -47,6 +47,7 @@ export interface ForumDiscussionRpc {
   id?: string; category_slug?: string; category_title?: string; title?: string; excerpt?: string; body?: string;
   author_id?: string; author_name?: string; author_avatar_url?: string; views_count?: number; replies_count?: number;
   created_at?: string; last_reply_at?: string; cover_image_url?: string; is_official?: boolean;
+  status?: 'Draft' | 'Publish' | 'Unpublish' | string;
 }
 export interface ForumReplyRpc {
   id?: string; discussion_id?: string; parent_id?: string; author_id?: string; author_name?: string;
@@ -130,7 +131,7 @@ export const readerApi = {
   submitComment: async (input: { blogId: string; blogTitle: string; name: string; email: string; content: string; avatarUrl: string; userId: string }) => {
     const { error } = await client().from('comments').insert({
       blog_id: input.blogId, blog_title: input.blogTitle, name: input.name, address: '', email: input.email,
-      phone: '', content: input.content, status: 'Unpublish', avatar_url: input.avatarUrl, user_id: input.userId,
+      phone: '', content: input.content, status: 'Publish', avatar_url: input.avatarUrl, user_id: input.userId,
     });
     if (error) throw error;
   },

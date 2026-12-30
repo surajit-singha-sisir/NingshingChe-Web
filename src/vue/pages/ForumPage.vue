@@ -30,6 +30,7 @@ const title = ref('');
 const body = ref('');
 const busy = ref(false);
 const formError = ref('');
+const pendingNotice = ref('');
 const filtered = computed(() => {
   let list = [...discussions.value];
   if (category.value) list = list.filter((topic) => topic.categoryId === category.value);
@@ -43,18 +44,27 @@ const filtered = computed(() => {
 function categoryName(id: string): string { return categories.value.find((item) => item.id === id)?.title || 'সাধারণ'; }
 function openComposer(): void {
   if (!user.value) { void router.push({ name: 'login', query: { next: '/forum' } }); return; }
-  composing.value = true; categorySlug.value = categories.value[0]?.slug || ''; formError.value = '';
+  composing.value = true; categorySlug.value = categories.value[0]?.slug || ''; formError.value = ''; pendingNotice.value = '';
 }
 async function create(): Promise<void> {
   formError.value = '';
+  pendingNotice.value = '';
   if (!user.value) { await openComposer(); return; }
   if (!categorySlug.value || title.value.trim().length < 2 || body.value.trim().length < 2) { formError.value = 'বিভাগ, শিরোনাম ও লেখা দিন।'; return; }
   busy.value = true;
   try {
     const created = await readerApi.createDiscussion(categorySlug.value, title.value.trim(), body.value.trim());
-    const id = created?.discussion?.id;
+    const discussion = created?.discussion;
+    const id = discussion?.id;
+    const pending = discussion?.status === 'Draft';
+    if (!pending && !id) throw new Error('The discussion was not created.');
     composing.value = false; title.value = ''; body.value = '';
-    if (id) await router.push(`/forum/${id}`); else await reload();
+    if (pending) {
+      pendingNotice.value = 'আলোচনা জমা হয়েছে। প্রশাসকের অনুমোদনের পর এটি প্রকাশ পাবে।';
+      await reload();
+    } else {
+      await router.push(`/forum/${id}`);
+    }
   } catch { formError.value = 'আলোচনা শুরু করা যায়নি। লগইন ও সংযোগ পরীক্ষা করুন।'; }
   finally { busy.value = false; }
 }
@@ -69,15 +79,17 @@ onMounted(() => { void initializeAuth(); });
     </header>
 
     <section v-if="composing" class="mb-6 rounded-2xl border border-brand/30 bg-surface p-5">
-      <h2 class="text-xl font-bold text-ink">নতুন আলোচনা শুরু করুন</h2><p class="mt-1 text-sm text-muted">আলোচনাটি পাঠকের অ্যাকাউন্টের নামে প্রকাশিত হবে।</p>
+      <h2 class="text-xl font-bold text-ink">নতুন আলোচনা শুরু করুন</h2><p class="mt-1 text-sm text-muted">আলোচনাটি প্রশাসকের অনুমোদনের পর পাঠকের অ্যাকাউন্টের নামে প্রকাশিত হবে।</p>
       <form class="mt-5 grid gap-4" @submit.prevent="create">
         <label class="grid gap-1.5 text-sm font-semibold text-ink2"><span>বিভাগ</span><select v-model="categorySlug" class="rounded-xl border border-line bg-background px-3 py-3 text-ink outline-none focus:border-brand"><option v-for="item in categories" :key="item.id" :value="item.slug">{{ item.title }}</option></select></label>
         <label class="grid gap-1.5 text-sm font-semibold text-ink2"><span>শিরোনাম</span><input v-model="title" type="text" maxlength="200" class="rounded-xl border border-line bg-background px-3 py-3 text-ink outline-none focus:border-brand" placeholder="আলোচনার শিরোনাম" /></label>
         <label class="grid gap-1.5 text-sm font-semibold text-ink2"><span>লেখা</span><textarea v-model="body" rows="6" maxlength="20000" class="rounded-xl border border-line bg-background p-3 text-ink outline-none focus:border-brand" placeholder="আপনার ভাবনা লিখুন…"></textarea></label>
         <p v-if="formError" class="rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert">{{ formError }}</p>
-        <div class="flex flex-wrap gap-3"><button type="submit" class="nc-btn-primary" :disabled="busy"><i :class="busy ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-paper-plane'" aria-hidden="true"></i> প্রকাশ করুন</button><button type="button" class="nc-btn-secondary" @click="composing = false">বাতিল</button></div>
+        <div class="flex flex-wrap gap-3"><button type="submit" class="nc-btn-primary" :disabled="busy"><i :class="busy ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-paper-plane'" aria-hidden="true"></i> পর্যালোচনার জন্য পাঠান</button><button type="button" class="nc-btn-secondary" @click="composing = false">বাতিল</button></div>
       </form>
     </section>
+
+    <p v-if="pendingNotice" class="mb-6 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-semibold text-green-800" role="status"><i class="fa-solid fa-circle-check mr-2" aria-hidden="true"></i>{{ pendingNotice }}</p>
 
     <AsyncState :status="status" :error="error" variant="forum" @retry="reload">
       <div class="mb-5 hidden gap-3 sm:grid sm:grid-cols-3"><div class="rounded-xl bg-soft p-4"><p class="text-2xl font-bold text-brand">{{ bn(discussions.length) }}</p><p class="text-sm text-muted">আলোচনা</p></div><div class="rounded-xl bg-soft p-4"><p class="text-2xl font-bold text-brand">{{ bn(discussions.reduce((sum, topic) => sum + topic.replies, 0)) }}</p><p class="text-sm text-muted">উত্তর</p></div><div class="rounded-xl bg-soft p-4"><p class="text-2xl font-bold text-brand">{{ bn(categories.length) }}</p><p class="text-sm text-muted">বিভাগ</p></div></div>
