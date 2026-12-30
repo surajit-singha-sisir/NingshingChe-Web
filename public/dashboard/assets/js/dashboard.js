@@ -67,11 +67,28 @@
     ];
     const canAnalyze = NC.auth.canAccess('analytics');
     const entities = allEntities.filter(([key]) => canAnalyze || NC.auth.canAccess(permissionRoute(key)));
-    const settled = await Promise.allSettled(entities.map(([key, select]) => NC.api.list(key, {
-      select, order: 'created_at.desc', limit: 1000, count: true
-    })));
-    const data = { errors: [], counts: {} };
+    // Pending reader books live in a separate submission table. Its security
+    // definer queue is the only place an editor should read them from; the
+    // public pdf_books list deliberately contains published books only.
+    const readerBookRequest = NC.auth.canAccess('books')
+      ? NC.api.rpc('dashboard_book_submissions')
+      : Promise.resolve([]);
+    const [settled, readerBookResults] = await Promise.all([
+      Promise.allSettled(entities.map(([key, select]) => NC.api.list(key, {
+        select, order: 'created_at.desc', limit: 1000, count: true
+      }))),
+      Promise.allSettled([readerBookRequest])
+    ]);
+    const readerBookResult = readerBookResults[0];
+    const data = { errors: [], counts: {}, readerBooks: [] };
     allEntities.forEach(([key]) => { data[key] = []; data.counts[key] = 0; });
+    data.counts.readerBooks = 0;
+    if (readerBookResult.status === 'fulfilled') {
+      data.readerBooks = Array.isArray(readerBookResult.value) ? readerBookResult.value : [];
+      data.counts.readerBooks = data.readerBooks.length;
+    } else {
+      data.errors.push({ key: 'readerBooks', error: readerBookResult.reason });
+    }
     settled.forEach((result, index) => {
       const key = entities[index][0];
       if (result.status === 'fulfilled') {
@@ -86,8 +103,9 @@
       ['published', 'blogs', { status: 'Publish' }],
       ['drafts', 'blogs', { status: 'Draft' }],
       ['pendingComments', 'comments', { status: 'Unpublish' }],
+      ['pendingSongs', 'music', { status: 'Pending' }],
       ['pendingSubmissions', 'submissions', { status: 'Pending' }],
-      // The one queue the forum genuinely has: threads hidden from readers.
+      ['pendingDiscussions', 'forum', { status: 'Draft' }],
       ['forumHidden', 'forum', { status: 'Unpublish' }]
     ].filter(([, route]) => canAnalyze || NC.auth.canAccess(route));
     const countRequests = await Promise.allSettled(countSpecs.map(([, table, filters]) => NC.api.count(table, filters)));
@@ -98,8 +116,8 @@
         : data[table].filter((item) => Object.entries(filters).every(([field, value]) => item[field] === value)).length;
     });
     data.counts.articleViews = (data.blogs || []).reduce((sum, item) => sum + Number(item.views_count || 0), 0);
-    // A thread is "waiting" when it is published and nobody has answered it — the
-    // one queue the forum genuinely has, and the reason it is worth a card.
+    // A published thread with no answers still needs a reader-facing response.
+    // Draft threads are counted separately above because they need approval.
     data.counts.forumUnanswered = (data.forum || []).filter((item) => (
       item.status === 'Publish' && Number(item.replies_count || 0) === 0
     )).length;
@@ -144,7 +162,7 @@
       ['submissions', 'Submission', 'file-pen', (item) => item.title, (item) => item.status],
       ['books', 'PDF Book', 'books', (item) => item.title, () => 'Added'],
       ['videos', 'Video', 'video', (item) => item.title, () => 'Added'],
-      ['music', 'Music', 'music', (item) => item.title, () => 'Added'],
+      ['music', 'Music', 'music', (item) => item.title, (item) => item.status || 'Added'],
       ['forum', 'Discussion', 'comment-dots', (item) => item.title, (item) => item.status],
       // An answer has no title of its own; it belongs to a thread, so the thread's
       // title is what the feed shows.
@@ -171,14 +189,17 @@
 
   function attentionPanel(data) {
     const items = [
+      { count: data.counts.readerBooks, label: 'reader book submissions awaiting approval', route: 'books', filter: 'Pending', icon: 'fa-book-open', tone: 'orange' },
+      { count: data.counts.pendingSongs, label: 'reader song uploads awaiting approval', route: 'music', filter: 'Pending', icon: 'fa-music', tone: 'rose' },
+      { count: data.counts.pendingSubmissions, label: 'new article submissions to review', route: 'submissions', filter: 'Pending', icon: 'fa-file-magnifying-glass', tone: 'sky' },
+      { count: data.counts.pendingDiscussions, label: 'reader discussions awaiting approval', route: 'forum', filter: 'Draft', icon: 'fa-comment-dots', tone: 'cyan' },
       { count: data.counts.drafts, label: 'draft blogs awaiting publication', route: 'blogs', filter: 'Draft', icon: 'fa-pen-ruler', tone: 'amber' },
       { count: data.counts.pendingComments, label: 'comments awaiting moderation', route: 'comments', filter: 'Unpublish', icon: 'fa-message-exclamation', tone: 'rose' },
-      { count: data.counts.pendingSubmissions, label: 'new submissions to review', route: 'submissions', filter: 'Pending', icon: 'fa-file-magnifying-glass', tone: 'sky' },
       { count: data.counts.forumUnanswered, label: 'forum discussions waiting for an answer', route: 'forum', filter: 'Waiting', icon: 'fa-message-question', tone: 'sky' },
       { count: data.counts.forumHidden, label: 'forum threads hidden from readers', route: 'forum', filter: 'Unpublish', icon: 'fa-comments', tone: 'rose' }
     ].filter((item) => NC.auth.canAccess(item.route));
-    if (!items.length) return emptyState({ icon: 'fa-shield-lock', title: 'No review queues assigned', description: 'Your role does not include Blogs, Comments, or Submit Blogs.' });
-    if (!items.some((item) => item.count) && data.errors.some((entry) => ['blogs', 'comments', 'submissions', 'forum'].includes(entry.key))) {
+    if (!items.length) return emptyState({ icon: 'fa-shield-lock', title: 'No review queues assigned', description: 'Your role does not include the content menus used for review.' });
+    if (!items.some((item) => item.count) && data.errors.some((entry) => ['blogs', 'comments', 'submissions', 'forum', 'music', 'readerBooks'].includes(entry.key))) {
       return `<div class="notice notice-warning"><i class="fa-regular fa-circle-exclamation" aria-hidden="true"></i><span>Some queues could not be loaded. Refresh before assuming all work is complete.</span></div>`;
     }
     if (!items.some((item) => item.count)) {
@@ -204,6 +225,11 @@
     const body = threads.length
       ? `<div class="dashboard-forum-list">${threads.map((thread) => {
         const waiting = thread.status === 'Publish' && Number(thread.replies_count || 0) === 0;
+        const reviewState = thread.status === 'Draft'
+          ? '<span class="status-badge status-warning"><i class="fa-regular fa-clock" aria-hidden="true"></i>Awaiting approval</span>'
+          : thread.status === 'Unpublish'
+            ? '<span class="status-badge status-danger"><i class="fa-regular fa-eye-slash" aria-hidden="true"></i>Hidden</span>'
+            : '';
         return `
         <button type="button" class="dashboard-forum-item" data-forum-thread="${escapeHTML(thread.id)}">
           <span class="dashboard-forum-main">
@@ -212,7 +238,7 @@
           </span>
           ${thread.is_official ? '<span class="status-badge status-info"><i class="fa-regular fa-badge-check" aria-hidden="true"></i>Official</span>' : ''}
           ${waiting ? '<span class="status-badge status-warning"><i class="fa-regular fa-message-question" aria-hidden="true"></i>Waiting</span>' : ''}
-          ${thread.status === 'Publish' ? '' : '<span class="status-badge status-danger"><i class="fa-regular fa-eye-slash" aria-hidden="true"></i>Hidden</span>'}
+          ${reviewState}
         </button>`;
       }).join('')}</div>`
       : emptyState({ icon: 'fa-comments', title: 'No discussions yet', description: 'Threads written in the app will appear here.' });
