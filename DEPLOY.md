@@ -19,8 +19,8 @@ adds the pre-rendered documents the static host needs):
 and the function ships `ssr-dist/**` with itself (`includeFiles`), so it needs no
 filesystem access at runtime.
 
-A rendered page is cached `s-maxage=60, stale-while-revalidate=600`; `/admin` is
-`no-store`, because the console is personal. `api/ssr.ts` sets both.
+Rendered pages are cached with `s-maxage=60, stale-while-revalidate=600`;
+`api/ssr.ts` sets the cache header.
 
 If a render throws, the function logs it and answers a short Bengali error page
 with a 500 — never a stack trace.
@@ -52,8 +52,8 @@ Two things are left, and both need you rather than an automated token:
 
 1. **Add the two secrets** (`SUPABASE_SERVICE_ROLE_KEY`, `AUTH_JWT_SECRET`) — see
    the next section. Until they exist, `/api/health` reports
-   `configured: false` and staff sign-in and the console stay closed; public
-   reads work, because they use the publishable key.
+   `configured: false` and staff sign-in stays closed; public reads work,
+   because they use the publishable key.
 
 2. **Optionally connect the repository** (project → **Settings → Git**), so a
    push deploys on its own. Until then a deployment is created by API after each
@@ -86,7 +86,7 @@ Development, and mark both as **Sensitive**:
 
 | Name | Value |
 |---|---|
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API keys → `service_role` — *public pages render without it; staff sign-in and the console need it* |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API keys → `service_role` — *public pages render without it; staff sign-in needs it* |
 | `AUTH_JWT_SECRET` | `openssl rand -base64 48` — a fresh random string, not reused |
 
 Neither is ever read by the browser and neither belongs in git or in a chat
@@ -132,11 +132,8 @@ CI needs no secrets.
 - The JWT carries the dashboard **session id**; every privileged call forwards
   it as `x-dashboard-session`, so the database re-checks the session and a
   revoked session stops working immediately.
-- `/api/admin/*` needs the `settings` permission from the role.
 - Public reads are filtered to `status = Publish` **on the server**. The service
   key bypasses row-level security, so those filters are the security.
-- The auth and audit tables are refused by the database itself
-  (`dashboard_db_protected_tables`).
 
 ## 5. Local development
 
@@ -154,7 +151,7 @@ to drift. `.env.local` is git-ignored.
 
 ```bash
 npm run typecheck        # tsc --noEmit over src, api and the server
-npm run test:api         # 17 tests: tokens, guards, draft filters, CORS, caps
-npm run test:dashboard   # 37 tests: the Database console and its data tools
+npm run test:api         # API, retained authentication, and route regression tests
+npm run test:dashboard   # dashboard login and route regression tests
 npm run build:static     # sitemap → typecheck → vite → static pages → metadata
 ```

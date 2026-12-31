@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 /*
- * The legacy stylesheets provide the admin console, PDF reader and skeleton
- * screens. These Tailwind layers are the public site's design system; keeping
+ * The legacy stylesheets provide the PDF reader and skeleton screens. These
+ * Tailwind layers are the public site's design system; keeping
  * them here also makes the theme variables usable from utility classes.
  */
 @layer base {

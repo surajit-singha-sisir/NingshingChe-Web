@@ -69,15 +69,6 @@ const emit = defineEmits<{
         </div>
       </nav>
 
-      <div class="border-t border-line p-3">
-        <router-link to="/admin" class="flex items-center gap-3 rounded-xl p-2 text-ink2 transition hover:bg-soft hover:text-brand" :class="collapsed ? 'lg:justify-center' : ''" title="Staff console">
-          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-soft text-brand"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span>
-          <span class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
-            <span class="block truncate text-sm font-bold">Editorial team</span>
-            <span class="block text-xs text-muted">Staff console</span>
-          </span>
-        </router-link>
-      </div>
     </aside>
   </div>
 </template>

@@ -15,7 +15,7 @@ assert(files.length > 10, 'Expected generated share pages');
 const socialMeta = /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)[^"]*"/i;
 const isDashboard = (file) => {
   const relative = file.replace(/^dist[\\/]/, '').replace(/[\\/]index\.html$/, '').replace(/\\/g, '/');
-  return /^(?:my-dashboard|admin|dashboard|add-music|add-book)(?:\/|$)/.test(relative);
+  return /^(?:my-dashboard|dashboard)(?:\/|$)/.test(relative);
 };
 
 for (const file of files) {
@@ -38,7 +38,7 @@ for (const file of files) {
   assert(canonical && canonical === ogUrl, `${file}: canonical and OG URL differ`);
 }
 
-for (const path of ['login', 'register', 'profile', 'search', 'my-dashboard', 'add-music', 'add-book', 'blog_submission']) {
+for (const path of ['login', 'register', 'profile', 'search', 'my-dashboard', 'blog_submission']) {
   assert.match(readFileSync(`dist/${path}/index.html`, 'utf8'), /<meta name="robots" content="noindex, nofollow"/);
 }
 console.log(`PASS: complete social metadata in public pages; dashboard pages excluded (${files.length} documents checked).`);

@@ -17,7 +17,7 @@ export interface Head {
   type: 'website' | 'article';
   image?: string;
   publishedTime?: string;
-  /** Search results and the console stay out of the index. */
+  /** Search results and private dashboard pages stay out of the index. */
   noindex?: boolean;
 }
 

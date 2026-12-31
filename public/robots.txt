@@ -7,8 +7,6 @@ Disallow: /forgot-password
 Disallow: /reset-password
 Disallow: /auth/callback
 Disallow: /my-dashboard
-Disallow: /add-music
-Disallow: /add-book
 Disallow: /blog_submission
 Disallow: /dashboard/
 

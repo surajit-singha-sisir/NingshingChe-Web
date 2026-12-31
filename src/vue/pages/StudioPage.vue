@@ -106,9 +106,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <button type="button" class="grid h-10 w-10 place-items-center rounded-xl border border-line text-muted transition hover:border-brand hover:text-brand" :aria-label="theme === 'dark' ? 'Use light theme' : 'Use dark theme'" @click="flipTheme">
               <i :class="['fa-regular', theme === 'dark' ? 'fa-sun' : 'fa-moon']" aria-hidden="true"></i>
             </button>
-            <router-link to="/admin" class="hidden min-h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm font-semibold text-ink2 transition hover:border-brand hover:text-brand sm:inline-flex">
-              <i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Staff console</span>
-            </router-link>
             <span class="grid h-10 w-10 place-items-center rounded-full bg-soft text-brand" aria-label="Editorial account"><i class="fa-regular fa-user" aria-hidden="true"></i></span>
           </div>
         </div>
@@ -164,8 +161,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             </section>
             <section class="rounded-2xl border border-line bg-surface p-5 shadow-card">
               <div class="mb-5 flex items-center justify-between gap-3"><h2 class="text-lg font-bold text-ink">Quick actions</h2><i class="fa-solid fa-bolt text-brand" aria-hidden="true"></i></div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <router-link to="/admin" class="flex items-center gap-3 rounded-xl border border-line p-4 transition hover:border-brand hover:bg-soft"><span class="grid h-10 w-10 place-items-center rounded-xl bg-soft text-brand"><i class="fa-solid fa-database" aria-hidden="true"></i></span><span><span class="block font-bold text-ink">Database console</span><span class="mt-1 block text-xs text-muted">Manage staff data</span></span></router-link>
+              <div class="grid gap-3">
                 <router-link to="/my-dashboard" class="flex items-center gap-3 rounded-xl border border-line p-4 transition hover:border-brand hover:bg-soft"><span class="grid h-10 w-10 place-items-center rounded-xl bg-soft text-brand"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i></span><span><span class="block font-bold text-ink">Reader dashboard</span><span class="mt-1 block text-xs text-muted">View reader activity</span></span></router-link>
               </div>
               <p class="mt-5 rounded-xl bg-soft p-3 text-xs leading-5 text-muted"><i class="fa-solid fa-circle-info mr-2 text-brand" aria-hidden="true"></i>These figures are preview data. Connect the dashboard API to replace them with live metrics.</p>

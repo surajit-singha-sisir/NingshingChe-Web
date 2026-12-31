@@ -15,7 +15,7 @@ const logo = 'https://surajit-singha-sisir.github.io/NingshingCheNew/NingshingCh
 const site = 'নিংশিং চে';
 const siteDescription = 'ইমার ঠারে বিষ্ণুপ্রিয়া মণিপুরি সাহিত্য, সংস্কৃতি, ইতিহাস চর্চার অনলাইন প্লাটফর্ম নিংশিং চে';
 const defaultLocale = 'bn_BD';
-const isDashboard = (path = '') => /^(?:my-dashboard|admin|dashboard|add-music|add-book)(?:\/|$)/.test(String(path).replace(/^\/+/, ''));
+const isDashboard = (path = '') => /^(?:my-dashboard|dashboard)(?:\/|$)/.test(String(path).replace(/^\/+/, ''));
 const removeSocialMeta = (html) => html.replace(/<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)[^"]*"[^>]*>\s*/gi, '');
 const encode = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const plain = (s = '') => he.decode(String(s).replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/gu, ' ').trim();
@@ -108,8 +108,6 @@ const fixed = [
   page('forgot-password', 'পাসওয়ার্ড পুনরুদ্ধার', 'নিংশিং চে পাসওয়ার্ড পুনরুদ্ধারের লিংক।', '', { private: true }),
   page('reset-password', 'নতুন পাসওয়ার্ড', 'নিংশিং চে অ্যাকাউন্টের নতুন পাসওয়ার্ড।', '', { private: true }),
   page('auth/callback', 'লগইন সম্পূর্ণ হচ্ছে', 'নিংশিং চে লগইন সম্পূর্ণ হচ্ছে।', '', { private: true }),
-  page('add-music', 'নতুন গান', 'নতুন গান জমা দিন।', '', { private: true }),
-  page('add-book', 'নতুন বই', 'নতুন বই জমা দিন।', '', { private: true }),
   page('my-dashboard', 'ড্যাশবোর্ড', `নিংশিং চে অ্যাকাউন্ট।`, '', { private: true }),
   page('profile', 'প্রোফাইল', `নিংশিং চে অ্যাকাউন্ট।`, '', { private: true }),
   page('search', 'অনুসন্ধান', `নিংশিং চে-তে লেখা খুঁজুন।`, '', { private: true }),

@@ -55,16 +55,15 @@ prop on `AsyncState`.
 | `/forum`, `/forum/:id` | Forum and topic |
 | `/music` | Music |
 | `/about-us`, `/contact`, `/social-activities`, `/blog_submission`, `/privacy-policy`, `/delete-account` | Static pages |
-| `/admin` | Staff console (bearer token, client-only) |
 | anything else | 404 page, answered with a 404 status |
 
 ## Checks
 
 ```bash
 npm run typecheck        # tsc --noEmit over src, api and the server
-npm run test:api         # 17 tests: tokens, guards, draft filters, CORS, caps
-npm run test:ssr         # 6 tests: rendering, per-page head, 404 status, no secrets in HTML
-npm run test:dashboard   # 37 tests: the Database console and its data tools
+npm run test:api         # API, retained authentication, and route regression tests
+npm run test:ssr         # SSR rendering, metadata, and route regression tests
+npm run test:dashboard   # dashboard login and route regression tests
 npm run build            # everything above must pass before this finishes
 ```
 

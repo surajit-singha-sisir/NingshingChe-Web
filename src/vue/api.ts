@@ -1,13 +1,13 @@
 import { recordResponse } from './ssr-state';
 import type {
   ArticleDetail, ArticleList, AuthorProfile, Book, Comment, ForumPayload, GalleryItem, HomePayload,
-  IssueSummary, LoginResponse, StaffUser, Topic, Track, VideoItem,
+  IssueSummary, Topic, Track, VideoItem,
 } from './types';
 
 /**
- * The browser's only door to the database. There is no Supabase key in this
- * bundle: every read and write goes through /api, which holds the service key
- * on the server and checks the bearer token before it touches a row.
+ * This module's public reads go through /api. There is no Supabase service key
+ * in this bundle: the server holds it and applies public filters before
+ * touching a row.
  */
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 
@@ -43,28 +43,6 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = 'nc.staff.token';
-let token: string | null = null;
-try {
-  token = localStorage.getItem(TOKEN_KEY);
-} catch {
-  token = null;
-}
-
-export function staffToken(): string | null {
-  return token;
-}
-
-export function setStaffToken(value: string | null): void {
-  token = value;
-  try {
-    if (value) localStorage.setItem(TOKEN_KEY, value);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* private mode: the token lives in memory for this tab only */
-  }
-}
-
 type Query = Record<string, string | number | undefined | null>;
 
 function url(path: string, params?: Query): string {
@@ -77,14 +55,9 @@ function url(path: string, params?: Query): string {
   return query ? `${path}?${query}` : path;
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, options: { params?: Query; body?: unknown; auth?: boolean } = {}): Promise<T> {
+async function request<T>(method: 'GET' | 'POST', path: string, options: { params?: Query; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (options.body !== undefined) headers['content-type'] = 'application/json';
-  const privileged = Boolean(options.auth) || path.startsWith('/api/admin') || path.startsWith('/api/auth');
-  if (privileged) {
-    if (!token) throw new ApiError(401, 'Sign in to the dashboard to use this.', 'unauthorized');
-    headers.authorization = `Bearer ${token}`;
-  }
 
   const target = url(path, options.params);
 
@@ -98,7 +71,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, options: { param
 
   // Rendering on the server: the router answers in-process, and the response is
   // recorded so the browser can hydrate from it instead of refetching.
-  if (transport && method === 'GET' && !privileged) {
+  if (transport && method === 'GET') {
     const result = await transport({ method, path: target });
     if (result.status >= 400) {
       const payload = result.body as { error?: { message?: string; code?: string } } | null;
@@ -134,7 +107,6 @@ async function request<T>(method: 'GET' | 'POST', path: string, options: { param
 
   if (!response.ok) {
     const message = payload?.error?.message || `Request failed (${response.status}).`;
-    if (response.status === 401) setStaffToken(null);
     throw new ApiError(response.status, message, payload?.error?.code || 'error');
   }
   return payload as T;
@@ -186,8 +158,8 @@ export const get = <T>(path: string, params?: Query): Loaded<T> => {
   }
   return request<T>('GET', path, { params }) as Loaded<T>;
 };
-export const post = <T>(path: string, body?: unknown, options: { auth?: boolean } = {}) =>
-  request<T>('POST', path, { body, ...options });
+export const post = <T>(path: string, body?: unknown) =>
+  request<T>('POST', path, { body });
 
 export const api = {
   home: () => get<HomePayload>('/api/public/home'),
@@ -203,20 +175,4 @@ export const api = {
   forum: () => get<ForumPayload>('/api/public/forum'),
   topic: (id: string) => get<Topic>(`/api/public/topic/${encodeURIComponent(id)}`),
   comments: (blogId: string) => get<Comment[]>('/api/public/comments', { blogId }),
-
-  schema: () => get<{ tables: { name: string; rows: number }[] } & Record<string, unknown>>('/api/admin/schema'),
-  adminRows: (table: string, params: { limit?: number; offset?: number; search?: string; order?: string; dir?: string; filters?: Record<string, unknown> } = {}) =>
-    get<{ rows: Record<string, unknown>[]; columns: { name: string; type: string }[]; total: number; read_only: boolean }>('/api/admin/rows', {
-      table,
-      ...params,
-      filters: params.filters ? JSON.stringify(params.filters) : undefined,
-    }),
-  write: (table: string, action: 'insert' | 'update' | 'delete', rows: { key?: Record<string, unknown>; values?: Record<string, unknown> }[]) =>
-    post<{ summary: { ok: number; failed: number; total: number }; results: unknown[] }>('/api/admin/rows', { table, action, rows }),
-  audit: () => get<Record<string, unknown>[]>('/api/admin/audit'),
-  login: (username: string, password: string, remember = false) =>
-    post<LoginResponse>('/api/auth/login', { username, password, remember }),
-  me: () => get<{ ok: boolean; user: StaffUser; expiresAt: string | null }>('/api/auth/me'),
-  logout: () => post<{ ok: boolean }>('/api/auth/logout'),
-  refresh: () => post<LoginResponse>('/api/auth/refresh'),
 };

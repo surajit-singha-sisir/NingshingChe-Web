@@ -48,12 +48,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     res.statusCode = result.statusCode;
     res.setHeader('content-type', 'text/html; charset=utf-8');
-    res.setHeader(
-      'cache-control',
-      path.startsWith('/admin')
-        ? 'no-store'
-        : 'public, max-age=0, s-maxage=60, stale-while-revalidate=600'
-    );
+    res.setHeader('cache-control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600');
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch (error) {
     // Never leak a stack trace to a visitor; log it for the deployment logs.

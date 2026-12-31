@@ -82,5 +82,3 @@ export interface Reply { id: string; body: string; author: string; official: boo
 export interface Topic {
   id: string; title: string; body: string; excerpt: string; image: string; author: string; official: boolean; views: number; createdAt: string; replies: Reply[];
 }
-export interface StaffUser { id: string; username: string; name: string; role: string | null; permissions: string[] }
-export interface LoginResponse { ok: boolean; token: string; tokenType: string; expiresIn: number; sessionExpiresAt: string | null; user: StaffUser }

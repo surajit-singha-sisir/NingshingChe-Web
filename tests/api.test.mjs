@@ -1,7 +1,7 @@
 /**
  * The API's security rules, tested where they can be tested honestly: the JWT
- * it mints, the guards in front of /api/admin, and the one filter that keeps
- * drafts off the public site.
+ * it mints, retained staff authentication, removed console routes, and the one
+ * filter that keeps drafts off the public site.
  *
  * The server is TypeScript, so `npm run test:api` compiles it to .tmp-api first
  * and these tests require the compiled JavaScript — the same code Vercel runs.
@@ -90,38 +90,18 @@ test('a token carrying no session id is refused', () => {
   assert.throws(() => verifyToken(token({ sid: '' }), SECRET), /no session/);
 });
 
-// -------------------------------------------------------------------- guards
+// -------------------------------------------------------------------- routes
 
-test('the database console refuses a request with no bearer token', async () => {
-  const response = await call('GET', '/api/admin/rows', { query: { table: 'blogs' } });
-  assert.equal(response.status, 401);
-  assert.match(response.body.error.message, /Bearer/);
-  assert.equal(response.headers['www-authenticate'], 'Bearer');
-});
-
-test('a valid token without the permission cannot read the console', async () => {
-  const response = await call('GET', '/api/admin/rows', {
-    query: { table: 'blogs' },
-    headers: { authorization: `Bearer ${token({ permissions: ['blogs'] })}` },
-  });
-  assert.equal(response.status, 403);
-  assert.match(response.body.error.message, /settings/);
-});
-
-test('a token with the permission is let through, and the session is forwarded', async () => {
-  const stub = stubFetch({ rows: [], total: 0, columns: [], read_only: false });
-  try {
-    const response = await call('GET', '/api/admin/rows', {
-      query: { table: 'blogs', limit: '25' },
-      headers: { authorization: `Bearer ${token()}` },
-    });
-    assert.equal(response.status, 200);
-    const request = stub.calls[0];
-    assert.match(request.url, /\/rpc\/dashboard_table_rows$/);
-    assert.equal(request.init.headers['x-dashboard-session'], 'session-raw-token', 'the database must re-check the session itself');
-    assert.equal(request.init.headers.apikey, 'service-role-key-xyz');
-  } finally {
-    stub.restore();
+test('the removed admin API returns 404 without exposing staff data', async () => {
+  for (const [method, route] of [
+    ['GET', '/api/admin/schema'],
+    ['GET', '/api/admin/rows'],
+    ['POST', '/api/admin/rows'],
+    ['GET', '/api/admin/audit'],
+  ]) {
+    const response = await call(method, route);
+    assert.equal(response.status, 404, `${method} ${route} should be gone`);
+    assert.equal(response.body.error.code, 'not_found');
   }
 });
 
@@ -169,12 +149,12 @@ test('a deploy with no secrets still serves public reads, and says what staff fe
     stub.restore();
   }
 
-  const staff = await call('GET', '/api/admin/schema', {
+  const auth = await call('GET', '/api/auth/me', {
     env: bare,
     headers: { authorization: `Bearer ${token({ sid: 's' })}` },
   });
-  assert.equal(staff.status, 503);
-  assert.match(staff.body.error.message, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.equal(auth.status, 503);
+  assert.match(auth.body.error.message, /SUPABASE_SERVICE_ROLE_KEY/);
 });
 
 test('public reads use the publishable key when there is no service key, and never the reverse', async () => {
@@ -259,28 +239,4 @@ test('CORS is only opened to the origins that are configured', async () => {
   assert.equal(allowed.headers['access-control-allow-origin'], 'https://ningshingche.com');
   const denied = await call('GET', '/api/health', { headers: { origin: 'https://evil.example' } });
   assert.equal(denied.headers['access-control-allow-origin'], undefined);
-});
-
-test('a batch write is capped before it reaches the database', async () => {
-  const stub = stubFetch({});
-  try {
-    const rows = Array.from({ length: 501 }, () => ({ key: {}, values: {} }));
-    const response = await call('POST', '/api/admin/rows', {
-      body: { table: 'comments', action: 'update', rows },
-      headers: { authorization: `Bearer ${token()}` },
-    });
-    assert.equal(response.status, 400);
-    assert.equal(stub.calls.length, 0);
-  } finally {
-    stub.restore();
-  }
-});
-
-test('an unknown write action is refused', async () => {
-  const response = await call('POST', '/api/admin/rows', {
-    body: { table: 'comments', action: 'drop', rows: [{ key: {} }] },
-    headers: { authorization: `Bearer ${token()}` },
-  });
-  assert.equal(response.status, 400);
-  assert.match(response.body.error.message, /insert, update or delete/);
 });

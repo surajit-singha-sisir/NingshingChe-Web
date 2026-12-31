@@ -150,7 +150,7 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     assert.ok(publicDoc.includes(`property="${key}"`) || publicDoc.includes(`name="${key}"`), `missing ${key}`);
   }
 
-  for (const route of ['/my-dashboard', '/admin']) {
+  for (const route of ['/my-dashboard']) {
     const { doc } = await renderPage(route);
     assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
     assert.match(doc, /<meta name="robots" content="noindex, nofollow">/);
@@ -162,11 +162,17 @@ test('an unknown path renders the 404 page and answers 404', { skip }, async () 
   assert.equal(result.statusCode, 404);
 });
 
-test('the console is never given a token or a query result by the server', { skip }, async () => {
+test('the removed admin route renders the 404 page', { skip }, async () => {
   const { result } = await renderPage('/admin');
-  assert.equal(result.statusCode, 200);
-  assert.ok(!result.html.includes('nc.staff.token'), 'no token handling leaks into the markup');
+  assert.equal(result.statusCode, 404);
   assert.equal(result.state.includes('api/admin'), false, 'nothing from an admin route is serialised');
+});
+
+test('the login route remains available', { skip }, async () => {
+  const { result, doc } = await renderPage('/login');
+  assert.equal(result.statusCode, 200);
+  assert.ok(result.html.includes('লগইন'));
+  assert.match(doc, /rel="canonical" href="https:\/\/ningshingche\.com\/login"/);
 });
 
 test('the server only ever routes public reads', { skip }, async () => {

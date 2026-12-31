@@ -41,10 +41,10 @@ export function textExcerpt(value: unknown, max = 180): string {
 }
 
 /**
- * Dashboard and console URLs are private workspace pages, not shareable
+ * Dashboard URLs are private workspace pages, not shareable
  * public documents. Other account/authentication pages keep their metadata.
  */
-const DASHBOARD_PATH = /^(?:my-dashboard|admin|dashboard|add-music|add-book)(?:\/|$)/;
+const DASHBOARD_PATH = /^(?:my-dashboard|dashboard)(?:\/|$)/;
 
 export function socialMetadataEnabled(canonical: string): boolean {
   try {

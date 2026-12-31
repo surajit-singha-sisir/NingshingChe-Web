@@ -35,7 +35,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/forum/:id', name: 'topic', component: () => import('./pages/TopicPage.vue') },
   { path: '/music', name: 'music', component: () => import('./pages/MusicPage.vue') },
   { path: '/studio', name: 'studio', component: () => import('./pages/StudioPage.vue'), meta: { dashboard: true } },
-  { path: '/admin', name: 'admin', component: () => import('./pages/AdminPage.vue') },
   { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue') },
   { path: '/register', name: 'register', component: () => import('./pages/RegisterPage.vue') },
   { path: '/profile', name: 'profile', component: () => import('./pages/ProfilePage.vue') },
@@ -50,11 +49,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/blog_submission', name: 'submit', component: () => import('./pages/StaticPage.vue'), props: { source: 'submit' } },
   { path: '/privacy-policy', name: 'privacy', component: () => import('./pages/StaticPage.vue'), props: { source: 'privacy' } },
   { path: '/delete-account', name: 'delete-account', component: () => import('./pages/StaticPage.vue'), props: { source: 'delete-account' } },
-  // Staff-only media tools stay in the console. Reader account pages above are
-  // independent of the staff bearer-token login.
   { path: '/my-dashboard', name: 'reader-dashboard', component: () => import('./pages/DashboardPage.vue') },
-  { path: '/add-music', redirect: '/admin' },
-  { path: '/add-book', redirect: '/admin' },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('./pages/NotFoundPage.vue') },
 ];
 

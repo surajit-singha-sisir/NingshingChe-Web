@@ -114,8 +114,3 @@ export async function logout(db: Db, claims: StaffClaims) {
   await db.patch('dashboard_sessions', { token_hash: `eq.${tokenHash}` }, { revoked_at: new Date().toISOString() });
   return { ok: true };
 }
-
-/** True when the signed-in role may touch the database console. */
-export function hasPermission(claims: StaffClaims, permission: string): boolean {
-  return claims.permissions.includes(permission) || claims.permissions.includes('*');
-}

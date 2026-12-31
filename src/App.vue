@@ -26,7 +26,7 @@ onMounted(() => {
   <main id="main" :class="isStudio ? 'min-h-screen flex-1 outline-none' : 'min-h-[60vh] flex-1 pb-20 outline-none md:pb-0'">
     <router-view v-slot="{ Component, route }">
       <transition name="page" mode="out-in">
-        <component :is="Component" :key="route.path.startsWith('/admin') || route.meta.dashboard ? route.name : route.fullPath" />
+        <component :is="Component" :key="route.meta.dashboard ? route.name : route.fullPath" />
       </transition>
     </router-view>
   </main>

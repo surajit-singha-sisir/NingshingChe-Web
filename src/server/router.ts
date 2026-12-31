@@ -1,7 +1,7 @@
-import { login, logout, refresh, session, hasPermission } from './auth.js';
+import { login, logout, refresh, session } from './auth.js';
 import { Db } from './db.js';
 import { readEnv, assertConfigured, type Env } from './env.js';
-import { ApiError, badRequest, forbidden, notFound, tooMany, unauthorized } from './errors.js';
+import { ApiError, badRequest, notFound, tooMany, unauthorized } from './errors.js';
 import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
 import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
 
@@ -31,7 +31,6 @@ interface Route {
   method: 'GET' | 'POST';
   pattern: RegExp;
   auth?: boolean;
-  permission?: string;
   handler: (ctx: Ctx, params: string[]) => Promise<{ body: unknown; cache?: number }>;
 }
 
@@ -43,7 +42,7 @@ const routes: Route[] = [
       body: {
         ok: true,
         // `configured` is about staff features: reads work with the publishable
-        // key alone, sign-in and the console need both secrets.
+        // key alone, while sign-in needs both secrets.
         configured: Boolean(env.serviceKey && env.jwtSecret),
         public_reads: Boolean(env.serviceKey || env.publicKey),
         env: env.nodeEnv,
@@ -143,79 +142,6 @@ const routes: Route[] = [
     },
   },
 
-  {
-    method: 'GET',
-    pattern: /^\/api\/admin\/schema$/,
-    auth: true,
-    permission: 'settings',
-    handler: async ({ db, claims }) => ({
-      body: await db.rpc('dashboard_schema_snapshot', {}, (claims as StaffClaims).sid),
-      cache: 0,
-    }),
-  },
-  {
-    method: 'GET',
-    pattern: /^\/api\/admin\/rows$/,
-    auth: true,
-    permission: 'settings',
-    handler: async ({ db, req, claims }) => {
-      const table = (req.query.table || '').trim();
-      if (!table) throw badRequest('Which table? Pass table.');
-      let filters: Record<string, unknown> = {};
-      if (req.query.filters) {
-        try {
-          filters = JSON.parse(req.query.filters) as Record<string, unknown>;
-        } catch {
-          throw badRequest('filters has to be JSON, like {"status":"Publish"}.');
-        }
-      }
-      return {
-        body: await db.rpc(
-          'dashboard_table_rows',
-          {
-            p_table: table,
-            p_limit: Number(req.query.limit) || 50,
-            p_offset: Number(req.query.offset) || 0,
-            p_search: req.query.search || '',
-            p_order: req.query.order || '',
-            p_dir: req.query.dir || 'asc',
-            p_filters: filters,
-          },
-          (claims as StaffClaims).sid
-        ),
-        cache: 0,
-      };
-    },
-  },
-  {
-    method: 'POST',
-    pattern: /^\/api\/admin\/rows$/,
-    auth: true,
-    permission: 'settings',
-    handler: async ({ db, req, claims }) => {
-      const body = (req.body ?? {}) as { table?: string; action?: string; rows?: unknown[] };
-      const table = String(body.table ?? '').trim();
-      const action = String(body.action ?? '').trim().toLowerCase();
-      if (!table) throw badRequest('Which table? Pass table.');
-      if (!['insert', 'update', 'delete'].includes(action)) throw badRequest('action has to be insert, update or delete.');
-      if (!Array.isArray(body.rows) || !body.rows.length) throw badRequest('Send rows as a non-empty array.');
-      if (body.rows.length > 500) throw badRequest('At most 500 rows per request.');
-      return {
-        body: await db.rpc('dashboard_rows_write', { p_table: table, p_action: action, p_rows: body.rows }, (claims as StaffClaims).sid),
-        cache: 0,
-      };
-    },
-  },
-  {
-    method: 'GET',
-    pattern: /^\/api\/admin\/audit$/,
-    auth: true,
-    permission: 'settings',
-    handler: async ({ db, req, claims }) => ({
-      body: await db.rpc('dashboard_data_audit_recent', { p_limit: Number(req.query.limit) || 50 }, (claims as StaffClaims).sid),
-      cache: 0,
-    }),
-  },
 ];
 
 /* A per-instance limiter: it slows a single client down, and is honest about
@@ -270,9 +196,6 @@ export async function handle(req: ApiRequest, env: Env = readEnv()): Promise<Api
       const token = bearerToken(req.headers);
       if (!token) throw unauthorized('Send Authorization: Bearer <token>.');
       ctx.claims = verifyToken(token, env.jwtSecret);
-      if (route.permission && !hasPermission(ctx.claims, route.permission)) {
-        throw forbidden(`This needs the ${route.permission} permission.`);
-      }
     } else {
       assertConfigured(env, 'data');
     }

@@ -95,24 +95,6 @@
 .pdf-frame { position: relative; border: 1px solid var(--border, #e5e7eb); border-radius: var(--radius, 12px); overflow: hidden; background: #f8fafc; }
 .pdf-frame iframe { width: 100%; height: min(80vh, 900px); border: 0; display: block; }
 
-/* Admin (bearer-token API) ---------------------------------------------- */
-.auth-card { max-width: 420px; margin-inline: auto; padding: 20px; }
-.form { display: grid; gap: 12px; }
-.form .field { display: grid; gap: 6px; }
-.form .field input { padding: 10px 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; font: inherit; }
-.check { display: flex; gap: 8px; align-items: center; font-size: .86rem; }
-.admin-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
-.admin-grid { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
-@media (max-width: 860px) { .admin-grid { grid-template-columns: 1fr; } }
-.admin-tables { display: grid; gap: 2px; max-height: 60vh; overflow: auto; border: 1px solid var(--border, #e5e7eb); border-radius: 12px; padding: 6px; }
-.admin-table-link { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
-.admin-table-link:hover { background: rgba(0, 0, 0, .04); }
-.admin-table-link.is-active { background: var(--brand-soft, rgba(67, 56, 202, .1)); color: var(--brand); font-weight: 700; }
-.table-wrap { overflow: auto; max-height: 60vh; border: 1px solid var(--border, #e5e7eb); border-radius: 12px; }
-.table { width: 100%; border-collapse: collapse; font-size: .76rem; }
-.table th, .table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border, #e5e7eb); white-space: nowrap; }
-.table th { position: sticky; top: 0; background: var(--surface, #fff); font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; }
-
 /* CTA ------------------------------------------------------------------- */
 .app-cta { display: flex; gap: 18px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: clamp(16px, 3vw, 26px); border-radius: var(--radius-lg, 20px); background: linear-gradient(120deg, var(--brand-soft, #eef2ff), transparent); }
 .app-cta p { margin: 6px 0 0; color: var(--muted, #6b7280); max-width: 60ch; }
@@ -121,21 +103,6 @@
   .topbar, .bar, .footer, .article__tools, .comment-list, .pill-row { display: none !important; }
   .article { max-width: none; }
 }
-
-/* Admin console: toolbar, selection, and the edit sheet. */
-.admin-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.admin-actions { display: flex; gap: 6px; margin-left: auto; }
-.admin-who { display: flex; gap: 8px; align-items: center; margin: 0; font-size: .88rem; flex-wrap: wrap; }
-.table tr.is-chosen td { background: var(--brand-soft, rgba(67, 56, 202, .07)); }
-.table input[type='checkbox'] { accent-color: var(--brand); }
-.admin-sheet { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(15, 23, 42, .55); backdrop-filter: blur(3px); overflow: auto; }
-.admin-form { width: min(680px, 100%); max-height: 88vh; overflow: auto; padding: 18px; display: grid; gap: 10px; }
-.admin-form .field { display: grid; gap: 4px; }
-.admin-form textarea { width: 100%; font: inherit; font-size: .82rem; padding: 7px 9px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; resize: vertical; }
-.admin-form textarea:disabled { background: rgba(0, 0, 0, .04); color: var(--muted, #6b7280); }
-.admin-form .field small { font-size: .68rem; }
-.form__note { font-size: .84rem; display: flex; gap: 8px; align-items: center; }
-.form__note--error { color: #b91c1c; }
 
 /* ---------------------------------------------------------------------------
    Page transitions. The old page leaves upward, the new one rises into place —
