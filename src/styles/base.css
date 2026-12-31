@@ -1,56 +1,76 @@
 /* ==========================================================================
-   Mekholi typeface — SIL OFL 1.1, © Surajit Singha Sisir and Ningshing Che.
-   Each weight is a separate file; the browser downloads only those a page uses.
-   To self-host, copy the .woff2 files into public/fonts/ and change the URLs.
+   Self-hosted typefaces — SIL OFL 1.1. The license texts are beside the files
+   in public/fonts/. Mekholi is the shared editorial face; Kalpurush remains a
+   fallback for older content. Inter is paired with Mekholi on Dashboard.
    ========================================================================== */
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-Regular.woff2') format('woff2');
+  src: url('/fonts/Mekholi-Regular.woff2') format('woff2'),
+       url('/fonts/Mekholi-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-Medium.woff2') format('woff2');
+  src: url('/fonts/Mekholi-Medium.woff2') format('woff2');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-SemiBold.woff2') format('woff2');
+  src: url('/fonts/Mekholi-SemiBold.woff2') format('woff2');
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-Bold.woff2') format('woff2');
+  src: url('/fonts/Mekholi-Bold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-ExtraBold.woff2') format('woff2');
+  src: url('/fonts/Mekholi-ExtraBold.woff2') format('woff2');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-RegularItalic.woff2') format('woff2');
+  src: url('/fonts/Mekholi-RegularItalic.woff2') format('woff2');
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
   font-family: 'Mekholi';
-  src: url('https://sisir-sinha.github.io/Mekholi-Fonts/mekholi-family/fonts/web/Mekholi-BoldItalic.woff2') format('woff2');
+  src: url('/fonts/Mekholi-BoldItalic.woff2') format('woff2');
   font-weight: 700;
   font-style: italic;
   font-display: swap;
+}
+
+/* Inter is variable-weight; the two subsets cover Dashboard Latin text while
+   Mekholi handles Bengali glyphs through the Dashboard font stack. */
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter-latin-ext.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 /* Android's নীলা-কালি editorial palette, shared by every web screen. */
@@ -82,8 +102,9 @@
   --shadow-md: 0 16px 40px -24px rgba(23, 27, 46, 0.26);
   --radius: 14px;
   --radius-sm: 10px;
-  --font-body: 'Kalpurush', 'Noto Sans Bengali', sans-serif;
+  --font-body: 'Mekholi', 'Kalpurush', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif;
   --font-head: var(--font-body);
+  --font-dashboard: 'Inter', 'Mekholi', 'Kalpurush', 'Noto Sans Bengali', sans-serif;
   --container: 1220px;
   --shell: 80%;
   --shell-max: 1680px;

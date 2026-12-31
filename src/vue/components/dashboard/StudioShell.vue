@@ -39,7 +39,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 </script>
 
 <template>
-  <div class="min-h-screen bg-background text-ink">
+  <div class="font-dashboard min-h-screen bg-background text-ink">
     <DashboardSidebar
       :open="sidebarOpen"
       :collapsed="sidebarCollapsed"

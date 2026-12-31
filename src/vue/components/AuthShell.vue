@@ -3,7 +3,7 @@ defineProps<{ title: string; subtitle: string }>();
 </script>
 
 <template>
-  <section class="nc-container py-8 sm:py-12 lg:py-16">
+  <section class="font-dashboard nc-container py-8 sm:py-12 lg:py-16">
     <div class="mx-auto grid w-full max-w-5xl overflow-hidden rounded-3xl border border-line bg-surface shadow-lift lg:grid-cols-[0.82fr_1.18fr]">
       <aside class="flex flex-col gap-5 bg-[#2b0d14] p-6 text-[#f7e7d4] sm:p-8 lg:p-10">
         <router-link to="/" class="flex w-fit items-center gap-3">

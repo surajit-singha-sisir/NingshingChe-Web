@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type VisualWeaver from 'visual-weaver';
 import type { VisualWeaverOptions } from 'visual-weaver';
 import 'visual-weaver/style.css';
+import '../../styles/visual-weaver.css';
 
 const props = withDefaults(defineProps<{
   modelValue?: string;

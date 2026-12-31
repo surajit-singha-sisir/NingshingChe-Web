@@ -55,7 +55,7 @@ async function logout(): Promise<void> { await signOutReader(); await router.pus
 </script>
 
 <template>
-  <div class="nc-container nc-page">
+  <div class="font-dashboard nc-container nc-page">
     <div v-if="!ready" class="nc-empty min-h-[50vh]"><i class="fa-solid fa-spinner fa-spin text-3xl text-brand" aria-hidden="true"></i><p>অ্যাকাউন্ট লোড হচ্ছে…</p></div>
     <div v-else-if="!user" class="nc-empty min-h-[50vh]"><i class="fa-regular fa-user text-4xl text-brand" aria-hidden="true"></i><h1 class="text-2xl font-bold text-ink">পাঠকের ড্যাশবোর্ড</h1><p>আপনার সংরক্ষণ, অবদান ও নোটিফিকেশন দেখতে লগইন করুন।</p><router-link class="nc-btn-primary" :to="{ name: 'login', query: { next: '/my-dashboard' } }">লগইন করুন</router-link></div>
     <template v-else>

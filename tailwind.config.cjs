@@ -19,8 +19,9 @@ module.exports = {
         link: 'var(--link)',
       },
       fontFamily: {
-        sans: ['Kalpurush', 'Noto Sans Bengali', 'sans-serif'],
-        serif: ['Kalpurush', 'Noto Serif Bengali', 'Georgia', 'serif'],
+        sans: ['Mekholi', 'Kalpurush', 'Noto Sans Bengali', 'sans-serif'],
+        dashboard: ['Inter', 'Mekholi', 'Kalpurush', 'Noto Sans Bengali', 'sans-serif'],
+        serif: ['Mekholi', 'Kalpurush', 'Noto Serif Bengali', 'Georgia', 'serif'],
       },
       boxShadow: {
         card: 'var(--shadow-sm)',

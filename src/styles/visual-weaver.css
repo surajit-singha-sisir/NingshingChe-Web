@@ -1,0 +1,10 @@
+/* Load after visual-weaver/style.css. The package includes a remote Mekholi
+   @font-face; this local declaration must be the one used by Studio. */
+@font-face {
+  font-family: 'Mekholi';
+  src: url('/fonts/Mekholi-Regular.woff2') format('woff2'),
+       url('/fonts/Mekholi-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
