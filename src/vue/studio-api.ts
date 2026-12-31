@@ -6,6 +6,9 @@ import type {
   StudioArticleOptions,
   StudioArticleUpdate,
   StudioTagList,
+  StudioWriter,
+  StudioWriterInput,
+  StudioWriterList,
   StudioTranslationExport,
   StudioTranslationInputRow,
   StudioTranslationLanguage,
@@ -101,6 +104,7 @@ async function request<T>(method: StudioMethod, path: string, body?: unknown): P
 }
 
 const articlePath = (id: string): string => `/api/studio/articles/${encodeURIComponent(id)}`;
+const writerPath = (id: string): string => `/api/studio/writers/${encodeURIComponent(id)}`;
 
 const databaseFields: Record<keyof StudioArticleUpdate, string> = {
   title: 'title',
@@ -144,6 +148,11 @@ export const studioApi = {
   remove: (id: string) => request<{ ok: true; id: string }>('DELETE', articlePath(id)),
   tags: () => request<StudioTagList>('GET', '/api/studio/tags'),
   options: () => request<StudioArticleOptions>('GET', '/api/studio/article-options'),
+  writers: () => request<StudioWriterList>('GET', '/api/studio/writers'),
+  getWriter: (id: string) => request<StudioWriter>('GET', writerPath(id)),
+  createWriter: (writer: StudioWriterInput) => request<StudioWriter>('POST', '/api/studio/writers', writer),
+  updateWriter: (id: string, writer: StudioWriterInput) => request<StudioWriter>('PATCH', writerPath(id), writer),
+  removeWriter: (id: string) => request<{ ok: true; id: string }>('DELETE', writerPath(id)),
   translations: () => request<StudioTranslationPayload>('GET', '/api/studio/translations'),
   exportTranslations: () => request<StudioTranslationExport>('GET', '/api/studio/translations/export'),
   importTranslations: (csv: string) =>

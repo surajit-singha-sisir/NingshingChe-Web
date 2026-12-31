@@ -12,6 +12,13 @@ import {
   writeStudioTranslation,
 } from './translations.js';
 import {
+  createStudioWriter,
+  deleteStudioWriter,
+  getStudioWriter,
+  listStudioWriters,
+  updateStudioWriter,
+} from './writers.js';
+import {
   createStudioArticle,
   deleteStudioArticle,
   getStudioArticle,
@@ -152,6 +159,57 @@ const routes: Route[] = [
         cache: 0,
       };
     },
+  },
+
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/writers$/,
+    studioAuth: true,
+    permission: 'authors',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioWriters(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/writers$/,
+    studioAuth: true,
+    permission: 'authors',
+    handler: async ({ db, req, studio }) => ({
+      body: await createStudioWriter(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/writers\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'authors',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioWriter(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/writers\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'authors',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioWriter(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/writers\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'authors',
+    handler: async ({ db, studio }, params) => ({
+      body: await deleteStudioWriter(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
   },
 
   {

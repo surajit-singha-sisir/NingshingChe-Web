@@ -78,6 +78,27 @@ export interface StudioArticle {
 
 export interface StudioArticleList { items: StudioArticle[]; total: number }
 export interface StudioTagList { items: { tag: string; count: number }[]; total: number }
+export interface StudioWriter {
+  id: string;
+  name: string;
+  image: string;
+  designation: string;
+  description: string;
+  verified: boolean;
+  location: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface StudioWriterList { items: StudioWriter[]; total: number }
+export interface StudioWriterInput {
+  title?: string;
+  image?: string;
+  designation?: string;
+  description?: string;
+  location?: string;
+  isVerified?: boolean;
+}
+
 export type StudioTranslationLanguage = 'bpy' | 'bn' | 'en';
 export interface StudioTranslationFile {
   lang: StudioTranslationLanguage;

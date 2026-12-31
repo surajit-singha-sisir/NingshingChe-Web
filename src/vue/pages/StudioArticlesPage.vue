@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import DataTable from '../components/dashboard/DataTable.vue';
+import TableActions from '../components/dashboard/TableActions.vue';
 import StudioShell from '../components/dashboard/StudioShell.vue';
 import type { DataTableColumn } from '../dashboard';
 import { useMeta } from '../composables/useMeta';
@@ -173,10 +174,12 @@ onMounted(load);
             <template #author="{ row }"><span class="text-sm font-semibold text-ink2">{{ row.author || 'Unassigned' }}</span></template>
             <template #publishedDate="{ row }"><span class="whitespace-nowrap text-sm text-muted">{{ formatDate(row) }}</span></template>
             <template #actions="{ row }">
-              <div class="flex items-center justify-end gap-2">
-                <router-link :to="`/studio/articles/${encodeURIComponent(row.id)}/edit`" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-bold text-ink transition hover:border-brand hover:text-brand" :aria-label="`Edit ${row.title}`"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</router-link>
-                <button type="button" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 transition hover:bg-red-50" :aria-label="`Delete ${row.title}`" @click="requestDelete(row)"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Delete</button>
-              </div>
+              <TableActions
+                :edit-label="`Edit ${row.title}`"
+                :delete-label="`Delete ${row.title}`"
+                :edit-to="`/studio/articles/${encodeURIComponent(row.id)}/edit`"
+                @delete="requestDelete(row)"
+              />
             </template>
           </DataTable>
         </div>
