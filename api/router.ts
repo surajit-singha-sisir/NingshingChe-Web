@@ -49,7 +49,9 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
       method: (req.method || 'GET').toUpperCase(),
       path: requestedPath(url),
       query,
-      body: req.method === 'POST' ? await readBody(req) : undefined,
+      body: ['POST', 'PATCH', 'PUT'].includes((req.method || 'GET').toUpperCase())
+        ? await readBody(req)
+        : undefined,
       headers: req.headers as Record<string, string | undefined>,
       ip,
     },

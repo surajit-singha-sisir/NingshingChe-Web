@@ -16,3 +16,10 @@ export interface DashboardStat {
   icon: string;
   trend: 'up' | 'neutral' | 'down';
 }
+
+export interface DataTableColumn {
+  key: string;
+  label: string;
+  sortable?: boolean;
+  class?: string;
+}

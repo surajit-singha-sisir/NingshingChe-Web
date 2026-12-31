@@ -69,14 +69,45 @@ export class Db {
     return (await response.json()) as T;
   }
 
-  async patch(table: string, filters: Record<string, string>, values: Record<string, unknown>): Promise<void> {
+  async patch(
+    table: string,
+    filters: Record<string, string>,
+    values: Record<string, unknown>,
+    session?: string,
+    returnRows = false,
+  ): Promise<Record<string, unknown>[]> {
     const params = new URLSearchParams(filters);
     const response = await fetch(`${this.env.supabaseUrl}/rest/v1/${encodeURIComponent(table)}?${params}`, {
       method: 'PATCH',
-      headers: this.headers(undefined, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+      headers: this.headers(session, {
+        'Content-Type': 'application/json',
+        Prefer: returnRows ? 'return=representation' : 'return=minimal',
+      }),
       body: JSON.stringify(values),
     });
     if (!response.ok) throw await this.failure(response, table);
+    if (!returnRows || response.status === 204) return [];
+    const data = await response.json() as unknown;
+    return Array.isArray(data) ? data as Record<string, unknown>[] : [data as Record<string, unknown>];
+  }
+
+  /** Delete only after the caller has validated the staff session and filter. */
+  async remove(
+    table: string,
+    filters: Record<string, string>,
+    session?: string,
+    returnRows = false,
+  ): Promise<Record<string, unknown>[]> {
+    if (!Object.keys(filters).length) throw badRequest('Refusing to delete without a filter.');
+    const params = new URLSearchParams(filters);
+    const response = await fetch(`${this.env.supabaseUrl}/rest/v1/${encodeURIComponent(table)}?${params}`, {
+      method: 'DELETE',
+      headers: this.headers(session, { Prefer: returnRows ? 'return=representation' : 'return=minimal' }),
+    });
+    if (!response.ok) throw await this.failure(response, table);
+    if (!returnRows || response.status === 204) return [];
+    const data = await response.json() as unknown;
+    return Array.isArray(data) ? data as Record<string, unknown>[] : [data as Record<string, unknown>];
   }
 
   private async failure(response: Response, subject: string): Promise<ApiError> {

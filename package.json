@@ -13,7 +13,7 @@
     "predev": "node scripts/copy-pdfjs-assets.mjs",
     "test:metadata": "node scripts/check-social-meta.mjs",
     "test:dashboard": "node --test tests/",
-    "test:api": "tsc -p tsconfig.server.json && node --test tests/api.test.mjs",
+    "test:api": "tsc -p tsconfig.server.json && node --test tests/api.test.mjs tests/studio.test.mjs",
     "build:client": "vite build",
     "build:server": "SSR_BUILD=1 vite build",
     "test:ssr": "npm run build:server && node scripts/ssr-template.mjs && node --test tests/ssr.test.mjs",

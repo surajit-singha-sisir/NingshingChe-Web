@@ -24,6 +24,52 @@ export interface ArticleDetail extends Article {
   seoDescription: string;
 }
 
+/** Editorial article shape used only by the authenticated Studio API. */
+export interface StudioArticle {
+  id: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  content: string;
+  category: string;
+  categorySlug: string;
+  author: string;
+  authorImage: string;
+  tags: string[];
+  slug: string;
+  path: string;
+  publishedDate: string;
+  createdAt: string;
+  seoDescription: string;
+  status: string;
+  featured: boolean;
+  slider: boolean;
+  special: boolean;
+  views: number;
+  minutes: number;
+}
+
+export interface StudioArticleList { items: StudioArticle[]; total: number }
+
+export interface StudioArticleUpdate {
+  title?: string;
+  subtitle?: string | null;
+  image?: string | null;
+  content?: string;
+  category?: string | null;
+  categorySlug?: string | null;
+  author?: string | null;
+  authorImage?: string | null;
+  tags?: string[];
+  slug?: string | null;
+  publishedDate?: string | null;
+  seoDescription?: string | null;
+  status?: string;
+  featured?: boolean;
+  slider?: boolean;
+  special?: boolean;
+}
+
 export interface CategoryCount { name: string; slug: string; count: number }
 export interface AuthorCount { name: string; image: string; count: number }
 export interface Book {

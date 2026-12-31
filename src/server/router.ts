@@ -1,9 +1,18 @@
 import { login, logout, refresh, session } from './auth.js';
 import { Db } from './db.js';
 import { readEnv, assertConfigured, type Env } from './env.js';
-import { ApiError, badRequest, notFound, tooMany, unauthorized } from './errors.js';
+import { ApiError, badRequest, forbidden, notFound, tooMany, unauthorized } from './errors.js';
 import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
 import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
+import {
+  deleteStudioArticle,
+  getStudioArticle,
+  hasDashboardPermission,
+  listStudioArticles,
+  requireStudioSession,
+  updateStudioArticle,
+  type StudioSession,
+} from './studio.js';
 
 export interface ApiRequest {
   method: string;
@@ -25,12 +34,15 @@ export interface Ctx {
   db: Db;
   req: ApiRequest;
   claims?: StaffClaims;
+  studio?: StudioSession;
 }
 
 interface Route {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   pattern: RegExp;
   auth?: boolean;
+  studioAuth?: boolean;
+  permission?: string;
   handler: (ctx: Ctx, params: string[]) => Promise<{ body: unknown; cache?: number }>;
 }
 
@@ -84,6 +96,47 @@ const routes: Route[] = [
     pattern: /^\/api\/auth\/logout$/,
     auth: true,
     handler: async ({ db, claims }) => ({ body: await logout(db, claims as StaffClaims), cache: 0 }),
+  },
+
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/articles$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioArticles(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/articles\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioArticle(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/articles\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioArticle(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/articles\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, studio }, params) => ({
+      body: await deleteStudioArticle(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
   },
 
   { method: 'GET', pattern: /^\/api\/public\/home$/, handler: async ({ db }) => ({ body: await home(db), cache: 60 }) },
@@ -164,8 +217,8 @@ function cors(env: Env, origin: string | undefined): Record<string, string> {
   return allow
     ? {
         'access-control-allow-origin': allow,
-        'access-control-allow-headers': 'authorization, content-type',
-        'access-control-allow-methods': 'GET, POST, OPTIONS',
+        'access-control-allow-headers': 'authorization, content-type, x-dashboard-session',
+        'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
         'access-control-max-age': '86400',
         vary: 'origin',
       }
@@ -191,7 +244,15 @@ export async function handle(req: ApiRequest, env: Env = readEnv()): Promise<Api
     const db = new Db(env);
     const ctx: Ctx = { env, db, req };
 
-    if (route.auth) {
+    if (route.studioAuth) {
+      // The retained dashboard uses the publishable key and an opaque session
+      // header. A Bearer JWT is also accepted when the newer auth flow is set up.
+      assertConfigured(env, 'data');
+      ctx.studio = await requireStudioSession(db, req.headers, env);
+      if (route.permission && !hasDashboardPermission(ctx.studio, route.permission)) {
+        throw forbidden(`This needs the ${route.permission} permission.`);
+      }
+    } else if (route.auth) {
       assertConfigured(env, 'both');
       const token = bearerToken(req.headers);
       if (!token) throw unauthorized('Send Authorization: Bearer <token>.');

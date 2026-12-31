@@ -150,8 +150,9 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     assert.ok(publicDoc.includes(`property="${key}"`) || publicDoc.includes(`name="${key}"`), `missing ${key}`);
   }
 
-  for (const route of ['/my-dashboard']) {
-    const { doc } = await renderPage(route);
+  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/articles/article-1/edit']) {
+    const { result, doc } = await renderPage(route);
+    assert.equal(result.statusCode, 200, `${route} should render`);
     assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
     assert.match(doc, /<meta name="robots" content="noindex, nofollow">/);
   }

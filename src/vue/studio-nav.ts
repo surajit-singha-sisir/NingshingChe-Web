@@ -1,0 +1,26 @@
+import type { DashboardNavGroup } from './dashboard';
+
+export const studioNavGroups: DashboardNavGroup[] = [
+  { label: 'Workspace', items: [{ id: 'overview', label: 'Overview', icon: 'fa-gauge-high' }] },
+  {
+    label: 'Content',
+    items: [
+      { id: 'articles', label: 'Articles', icon: 'fa-newspaper' },
+      { id: 'submissions', label: 'Submissions', icon: 'fa-inbox' },
+      { id: 'comments', label: 'Comments', icon: 'fa-comments' },
+      { id: 'media', label: 'Media', icon: 'fa-photo-film' },
+      { id: 'books', label: 'Books', icon: 'fa-book-open' },
+      { id: 'music', label: 'Music', icon: 'fa-music' },
+    ],
+  },
+  { label: 'Community', items: [{ id: 'people', label: 'People', icon: 'fa-users' }] },
+  {
+    label: 'System',
+    items: [
+      { id: 'analytics', label: 'Analytics', icon: 'fa-chart-line' },
+      { id: 'settings', label: 'Settings', icon: 'fa-gear' },
+    ],
+  },
+];
+
+export const studioNavItems = studioNavGroups.flatMap((group) => group.items);
