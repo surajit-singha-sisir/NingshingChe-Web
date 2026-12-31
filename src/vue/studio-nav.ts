@@ -18,6 +18,7 @@ export const studioNavGroups: DashboardNavGroup[] = [
     label: 'System',
     items: [
       { id: 'analytics', label: 'Analytics', icon: 'fa-chart-line' },
+      { id: 'translation', label: 'Translation', icon: 'fa-language' },
       { id: 'settings', label: 'Settings', icon: 'fa-gear' },
     ],
   },

@@ -35,6 +35,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/forum/:id', name: 'topic', component: () => import('./pages/TopicPage.vue') },
   { path: '/music', name: 'music', component: () => import('./pages/MusicPage.vue') },
   { path: '/studio', name: 'studio', component: () => import('./pages/StudioPage.vue'), meta: { dashboard: true } },
+  { path: '/studio/translation', name: 'studio-translation', component: () => import('./pages/StudioTranslationPage.vue'), meta: { dashboard: true } },
   { path: '/studio/articles', name: 'studio-articles', component: () => import('./pages/StudioArticlesPage.vue'), meta: { dashboard: true } },
   { path: '/studio/articles/new', name: 'studio-article-new', component: () => import('./pages/StudioArticleEditPage.vue'), meta: { dashboard: true } },
   { path: '/studio/articles/:id/edit', name: 'studio-article-edit', component: () => import('./pages/StudioArticleEditPage.vue'), meta: { dashboard: true } },

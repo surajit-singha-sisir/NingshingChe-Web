@@ -6,11 +6,14 @@ import SiteHeader from './vue/components/SiteHeader.vue';
 import PortalDrawer from './vue/components/PortalDrawer.vue';
 import ReaderBottomNav from './vue/components/ReaderBottomNav.vue';
 import MiniPlayer from './vue/components/MiniPlayer.vue';
+import ToastNotifications from './vue/components/ToastNotifications.vue';
+import { useToast } from './vue/composables/useToast';
 import { initializeTheme } from './vue/theme';
 import { initializeReaderSettings } from './vue/composables/useReaderSettings';
 import { initializeReaderLibrary } from './vue/composables/useReaderLibrary';
 
 const drawerOpen = ref(false);
+const { toasts, dismiss: dismissToast } = useToast();
 const route = useRoute();
 const isStudio = computed(() => route.meta.dashboard === true);
 onMounted(() => {
@@ -34,4 +37,5 @@ onMounted(() => {
   <MiniPlayer v-if="!isStudio" />
   <ReaderBottomNav v-if="!isStudio" @open-menu="drawerOpen = true" />
   <PortalDrawer v-if="!isStudio" :open="drawerOpen" @close="drawerOpen = false" />
+  <ToastNotifications :toasts="toasts" @dismiss="dismissToast" />
 </template>

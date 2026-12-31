@@ -6,6 +6,11 @@ import type {
   StudioArticleOptions,
   StudioArticleUpdate,
   StudioTagList,
+  StudioTranslationExport,
+  StudioTranslationInputRow,
+  StudioTranslationLanguage,
+  StudioTranslationPayload,
+  StudioTranslationWriteResult,
 } from './types';
 
 const SESSION_KEY = 'nc:admin-session';
@@ -139,6 +144,12 @@ export const studioApi = {
   remove: (id: string) => request<{ ok: true; id: string }>('DELETE', articlePath(id)),
   tags: () => request<StudioTagList>('GET', '/api/studio/tags'),
   options: () => request<StudioArticleOptions>('GET', '/api/studio/article-options'),
+  translations: () => request<StudioTranslationPayload>('GET', '/api/studio/translations'),
+  exportTranslations: () => request<StudioTranslationExport>('GET', '/api/studio/translations/export'),
+  importTranslations: (csv: string) =>
+    request<StudioTranslationWriteResult>('POST', '/api/studio/translations/import', { csv }),
+  updateTranslation: (lang: StudioTranslationLanguage, rows: StudioTranslationInputRow[]) =>
+    request<StudioTranslationWriteResult>('PATCH', `/api/studio/translations/${encodeURIComponent(lang)}`, { rows }),
   uploadImage: (input: ImgbbUploadInput) =>
     request<ImgbbUploadResult>('POST', '/api/studio/uploads/imgbb', input),
 };

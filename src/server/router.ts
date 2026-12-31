@@ -6,6 +6,12 @@ import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
 import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
 import { uploadImgbbImage } from './imgbb.js';
 import {
+  assertEditableTranslationLanguage,
+  getStudioTranslationExport,
+  getStudioTranslationPayload,
+  writeStudioTranslation,
+} from './translations.js';
+import {
   createStudioArticle,
   deleteStudioArticle,
   getStudioArticle,
@@ -100,6 +106,52 @@ const routes: Route[] = [
     pattern: /^\/api\/auth\/logout$/,
     auth: true,
     handler: async ({ db, claims }) => ({ body: await logout(db, claims as StaffClaims), cache: 0 }),
+  },
+
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/translations$/,
+    studioAuth: true,
+    permission: 'settings',
+    handler: async ({ db, studio }) => ({
+      body: await getStudioTranslationPayload(db, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/translations\/export$/,
+    studioAuth: true,
+    permission: 'settings',
+    handler: async ({ db, studio }) => ({
+      // This handler reads app_language_files again. It does not accept rows
+      // from the browser, so Export always reflects the latest stored files.
+      body: await getStudioTranslationExport(db, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/translations\/import$/,
+    studioAuth: true,
+    permission: 'settings',
+    handler: async ({ db, req, studio }) => ({
+      body: await writeStudioTranslation(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/translations\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'settings',
+    handler: async ({ db, req, studio }, params) => {
+      assertEditableTranslationLanguage(params[0]);
+      return {
+        body: await writeStudioTranslation(db, req.body, studio as StudioSession),
+        cache: 0,
+      };
+    },
   },
 
   {

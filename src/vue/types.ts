@@ -78,6 +78,44 @@ export interface StudioArticle {
 
 export interface StudioArticleList { items: StudioArticle[]; total: number }
 export interface StudioTagList { items: { tag: string; count: number }[]; total: number }
+export type StudioTranslationLanguage = 'bpy' | 'bn' | 'en';
+export interface StudioTranslationFile {
+  lang: StudioTranslationLanguage;
+  label: string;
+  rowCount: number;
+  updatedAt: string;
+}
+export interface StudioTranslationRow {
+  key: string;
+  bpy: string;
+  bn: string;
+  en: string;
+}
+export interface StudioTranslationPayload {
+  files: StudioTranslationFile[];
+  rows: StudioTranslationRow[];
+  total: number;
+  editable: ['bpy'];
+  readOnly: ['bn', 'en'];
+}
+export interface StudioTranslationExport {
+  csv: string;
+  filename: string;
+  generatedAt: string;
+}
+export interface StudioTranslationWriteResult {
+  ok: true;
+  changed: boolean;
+  rowCount: number;
+  updatedAt: string;
+}
+export interface StudioTranslationInputRow {
+  key: string;
+  bpy?: string;
+  bn?: string;
+  en?: string;
+}
+
 export interface StudioArticleOptions {
   categories: { id: string; title: string; slug: string }[];
   authors: { id: string; title: string; image: string }[];

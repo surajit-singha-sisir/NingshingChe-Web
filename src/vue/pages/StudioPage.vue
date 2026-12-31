@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import DashboardChart from '../components/dashboard/DashboardChart.vue';
 import StudioShell from '../components/dashboard/StudioShell.vue';
+import TranslationPanel from '../components/dashboard/TranslationPanel.vue';
 import { useMeta } from '../composables/useMeta';
 import { studioNavItems } from '../studio-nav';
 import type { DashboardStat } from '../dashboard';
@@ -105,6 +106,8 @@ function goOverview(): void {
         </section>
       </div>
     </section>
+
+    <TranslationPanel v-else-if="activeSection === 'translation'" />
 
     <section v-else class="grid min-h-[60vh] place-items-center rounded-2xl border border-dashed border-line bg-surface p-8 text-center" aria-labelledby="section-heading">
       <div class="max-w-md">
