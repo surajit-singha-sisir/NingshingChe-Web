@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { currentTheme } from '../theme';
+import { currentTheme, themePreference } from '../theme';
 import type VisualWeaver from 'visual-weaver';
 import type { VisualWeaverOptions } from 'visual-weaver';
 import 'visual-weaver/style.css';
@@ -32,8 +32,12 @@ let editor: VisualWeaver | null = null;
 let disposed = false;
 let themeObserver: MutationObserver | null = null;
 
+function selectedTheme(): 'light' | 'dark' | 'auto' {
+  return themePreference() === 'system' ? 'auto' : currentTheme();
+}
+
 function syncTheme(): void {
-  editor?.setOptions({ theme: currentTheme() });
+  editor?.setOptions({ theme: selectedTheme() });
 }
 
 onMounted(async () => {
@@ -46,7 +50,7 @@ onMounted(async () => {
       height: props.height,
       placeholder: props.placeholder,
       mode: 'both',
-      theme: currentTheme(),
+      theme: selectedTheme(),
       value: props.modelValue,
       readonly: props.disabled,
       disabledTools: props.onImageUpload ? [] : ['image'],
