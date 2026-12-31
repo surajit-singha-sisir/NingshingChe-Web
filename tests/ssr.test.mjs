@@ -201,6 +201,20 @@ test('article HTML is sanitised on the server, not stripped', { skip }, async ()
   assert.match(out, /<h2>শিরোনাম<\/h2>/, 'an in-article h1 becomes an h2');
 });
 
+test('presentation MathML and LaTeX annotations survive sanitization safely', { skip }, async () => {
+  const app = await renderer();
+  const out = app.sanitizeHtml(
+    '<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" onload="alert(1)">' +
+      '<semantics><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>=</mo><mi>x</mi></mrow>' +
+      '<annotation encoding="application/x-tex">\\frac{a}{b}=x</annotation><script>alert(2)</script></semantics></math>' +
+      '<math><mtext><img src="x" onerror="alert(3)"></mtext></math>'
+  );
+  assert.match(out, /<math[^>]*display="block"/);
+  assert.match(out, /<mfrac>/);
+  assert.match(out, /<annotation encoding="application\/x-tex">\\frac\{a\}\{b\}=x<\/annotation>/);
+  assert.doesNotMatch(out, /<script|onload|onerror|javascript:/i);
+});
+
 test('no secret reaches the HTML', { skip }, async () => {
   const { doc } = await renderPage('/');
   assert.equal(doc.includes('test-service-role-key-do-not-print'), false);

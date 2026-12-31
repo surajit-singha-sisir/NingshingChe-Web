@@ -44,7 +44,10 @@ onMounted(async () => {
   try {
     // Construct only in the browser. Importing the package during SSR is safe,
     // but a contenteditable editor requires a real DOM.
-    const { default: VisualWeaverConstructor } = await import('visual-weaver');
+    const [{ default: VisualWeaverConstructor }, { default: katex }] = await Promise.all([
+      import('visual-weaver'),
+      import('katex'),
+    ]);
     if (disposed || !container.value) return;
     const options: VisualWeaverOptions = {
       height: props.height,
@@ -53,6 +56,10 @@ onMounted(async () => {
       theme: selectedTheme(),
       value: props.modelValue,
       readonly: props.disabled,
+      // Visual Weaver math is opt-in. KaTeX renders the live preview to
+      // native MathML; no KaTeX stylesheet is needed for the saved formula.
+      math: true,
+      mathRenderer: katex.renderToString,
       disabledTools: props.onImageUpload ? [] : ['image'],
       onChange: (html, text) => {
         emit('update:modelValue', html);

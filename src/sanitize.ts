@@ -8,7 +8,15 @@ const TAGS = new Set([
   'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'iframe', 'img', 'ins', 'li', 'mark', 'ol', 'p', 'pre', 's', 'small', 'span', 'strike',
   'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul',
 ]);
-const DROP_WITH_CONTENT = new Set(['script', 'style', 'noscript', 'template', 'object', 'embed', 'form', 'svg', 'math', 'link', 'meta', 'title', 'head']);
+const DROP_WITH_CONTENT = new Set(['script', 'style', 'noscript', 'template', 'object', 'embed', 'form', 'svg', 'link', 'meta', 'title', 'head']);
+
+// Presentation MathML is kept for Visual Weaver's LaTeX output. These lists
+// mirror the editor's own math cleaner; foreign HTML/SVG content is never
+// allowed inside a formula. Linkedom parses MathML as XHTML, so tag-based
+// cleaning is intentional and works in both browser and server DOMs.
+const MATH_NAMESPACE = 'http://www.w3.org/1998/Math/MathML';
+const MATH_TAGS = new Set('math semantics annotation mrow mi mn mo mtext mspace mfrac msqrt mroot msub msup msubsup munder mover munderover mtable mtr mtd mstyle mpadded mphantom menclose mmultiscripts mprescripts none'.split(' '));
+const MATH_ATTRS = new Set('display displaystyle scriptlevel mathvariant stretchy symmetric fence separator largeop movablelimits accent accentunder form lspace rspace minsize maxsize width height depth voffset linethickness columnalign rowalign columnspacing rowspacing columnspan rowspan columnlines rowlines mathcolor mathbackground notation encoding xmlns'.split(' '));
 const ATTRS: Record<string, string[]> = {
   a: ['href', 'title'],
   img: ['src', 'alt', 'title', 'width', 'height'],
@@ -52,6 +60,26 @@ function safeStyles(el: Element): string {
   return result.join(';');
 }
 
+function cleanMath(node: Element): boolean {
+  const tag = (node.localName || node.tagName).toLowerCase();
+  if (!MATH_TAGS.has(tag)) return false;
+  for (const attr of [...node.attributes]) {
+    const name = attr.name.toLowerCase();
+    const allowed = MATH_ATTRS.has(name)
+      && (name !== 'encoding' || attr.value === 'application/x-tex')
+      && (name !== 'xmlns' || attr.value === MATH_NAMESPACE)
+      && (!attr.namespaceURI || name === 'xmlns');
+    if (!allowed) node.removeAttributeNode(attr);
+  }
+  for (const child of [...node.childNodes]) {
+    if (child.nodeType === 3) continue;
+    // Annotation source is text only. Everywhere else, discard comments and
+    // any element outside the presentation-MathML allowlist.
+    if (child.nodeType !== 1 || tag === 'annotation' || !cleanMath(child as Element)) child.remove();
+  }
+  return true;
+}
+
 function clean(node: Element, doc: Document): void {
   for (const child of [...node.childNodes]) {
     if (child.nodeType === 8) {
@@ -61,6 +89,11 @@ function clean(node: Element, doc: Document): void {
     if (child.nodeType !== 1) continue;
     let el = child as Element;
     let tag = el.tagName.toLowerCase();
+    if (tag === 'math') {
+      if (cleanMath(el)) continue;
+      el.remove();
+      continue;
+    }
     if (DROP_WITH_CONTENT.has(tag)) {
       el.remove();
       continue;

@@ -25,6 +25,7 @@
     "@wapplersystems/pdflip": "^0.1.0",
     "chart.js": "^4.6.2",
     "js-md5": "^0.11.0",
+    "katex": "^0.16.33",
     "linkedom": "^0.18.15",
     "pdfjs-dist": "^6.5.438",
     "swiper": "^14.4.0",
