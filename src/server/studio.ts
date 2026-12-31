@@ -1,6 +1,6 @@
 import type { Db } from './db.js';
 import type { Env } from './env.js';
-import { badRequest, notFound, unauthorized } from './errors.js';
+import { ApiError, badRequest, notFound, unauthorized } from './errors.js';
 import { nfc } from './format.js';
 import { bearerToken, verifyToken } from './jwt.js';
 
@@ -10,11 +10,16 @@ export interface StudioArticleRecord {
   title: string;
   subtitle: string;
   image: string;
+  imgbbDeleteUrl: string;
+  imageMeta: Record<string, unknown>;
+  inlineMedia: Record<string, unknown>[];
   content: string;
   category: string;
   categorySlug: string;
+  categoryId: string;
   author: string;
   authorImage: string;
+  authorId: string;
   tags: string[];
   slug: string;
   path: string;
@@ -66,9 +71,14 @@ interface StudioBlogRow {
   title: string | null;
   sub_title: string | null;
   image: string | null;
+  imgbb_delete_url?: string | null;
+  image_meta?: Record<string, unknown> | null;
+  inline_media?: Record<string, unknown>[] | null;
   content?: string | null;
+  category_id?: string | null;
   category_title: string | null;
   category_slug: string | null;
+  author_id?: string | null;
   author_name: string | null;
   author_image: string | null;
   tags: string[] | null;
@@ -85,8 +95,8 @@ interface StudioBlogRow {
 }
 
 const STUDIO_LIST_COLUMNS =
-  'id,title,sub_title,image,category_title,category_slug,author_name,author_image,tags,slug,is_slider,is_feature,is_special_article,views_count,reading_time_minutes,published_date,created_at,seo_description,status';
-const STUDIO_DETAIL_COLUMNS = `${STUDIO_LIST_COLUMNS},content`;
+  'id,title,sub_title,image,category_id,category_title,category_slug,author_id,author_name,author_image,tags,slug,is_slider,is_feature,is_special_article,views_count,reading_time_minutes,published_date,created_at,seo_description,status';
+const STUDIO_DETAIL_COLUMNS = `${STUDIO_LIST_COLUMNS},content,imgbb_delete_url,image_meta,inline_media`;
 
 /**
  * Validate either the retained opaque dashboard session or the short-lived JWT
@@ -200,11 +210,20 @@ function toStudioArticle(row: StudioBlogRow): StudioArticleRecord {
     title: nfc(row.title) || 'Untitled article',
     subtitle: nfc(row.sub_title),
     image: row.image || '',
+    imgbbDeleteUrl: row.imgbb_delete_url || '',
+    imageMeta: row.image_meta && typeof row.image_meta === 'object' && !Array.isArray(row.image_meta)
+      ? row.image_meta
+      : {},
+    inlineMedia: Array.isArray(row.inline_media)
+      ? row.inline_media.filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      : [],
     content: row.content || '',
     category: nfc(row.category_title),
     categorySlug: nfc(row.category_slug),
+    categoryId: row.category_id || '',
     author: nfc(row.author_name),
     authorImage: row.author_image || '',
+    authorId: row.author_id || '',
     tags: Array.isArray(row.tags) ? row.tags.map(nfc).filter(Boolean) : [],
     slug,
     path,
@@ -264,10 +283,110 @@ export async function getStudioArticle(
   return toStudioArticle(row);
 }
 
+export interface StudioTagSuggestion {
+  tag: string;
+  count: number;
+}
+
+export interface StudioArticleOptions {
+  categories: { id: string; title: string; slug: string }[];
+  authors: { id: string; title: string; image: string }[];
+}
+
+/** Tags are suggested only from published articles, never from drafts. */
+export async function listStudioTags(db: Db, session: StudioSession): Promise<StudioTagSuggestion[]> {
+  const counts = new Map<string, { tag: string; count: number }>();
+  const pageSize = 200;
+  let offset = 0;
+  while (true) {
+    const result = await db.select<{ tags: string[] | null }>('blogs', {
+      select: 'tags',
+      filters: { status: 'eq.Publish' },
+      limit: pageSize,
+      offset,
+      count: true,
+      session: session.sid,
+    });
+    if (!result.rows.length) break;
+    for (const row of result.rows) {
+      const seen = new Set<string>();
+      for (const raw of row.tags ?? []) {
+        const tag = nfc(raw).replace(/^#+/, '').replace(/\s+/g, ' ');
+        if (!tag) continue;
+        const key = tag.toLocaleLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const current = counts.get(key);
+        if (current) current.count += 1;
+        else counts.set(key, { tag, count: 1 });
+      }
+    }
+    offset += result.rows.length;
+    if (result.total !== null && offset >= result.total) break;
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'bn'));
+}
+
+/** Relationship choices are editorial reference data, not submission profiles. */
+export async function listStudioArticleOptions(db: Db, session: StudioSession): Promise<StudioArticleOptions> {
+  const [categories, authors] = await Promise.all([
+    db.select<{ id: string; title: string | null; slug: string | null }>('categories', {
+      select: 'id,title,slug', order: 'title.asc', limit: 200, session: session.sid,
+    }),
+    db.select<{ id: string; title: string | null; image: string | null }>('authors', {
+      select: 'id,title,image', order: 'title.asc', limit: 500, session: session.sid,
+    }),
+  ]);
+  return {
+    categories: categories.rows.map((row) => ({ id: row.id, title: nfc(row.title), slug: nfc(row.slug) })),
+    authors: authors.rows.map((row) => ({ id: row.id, title: nfc(row.title), image: row.image || '' })),
+  };
+}
+
 const STRING_FIELDS = [
   'title', 'sub_title', 'image', 'content', 'category_title', 'category_slug',
-  'author_name', 'author_image', 'slug', 'seo_description', 'status',
+  'author_name', 'author_image', 'slug', 'seo_description', 'status', 'imgbb_delete_url',
 ] as const;
+
+function jsonObject(value: unknown, field: string): Record<string, unknown> {
+  if (value === null) return {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw badRequest(`${field} must be an object.`);
+  }
+  const record = value as Record<string, unknown>;
+  const serialized = JSON.stringify(record);
+  if (!serialized || serialized.length > 32_768) throw badRequest(`${field} is too large.`);
+  return record;
+}
+
+function inlineMedia(value: unknown): Record<string, unknown>[] {
+  if (value === null) return [];
+  if (!Array.isArray(value) || value.length > 100) throw badRequest('inline_media must be an array of at most 100 images.');
+  const fields = ['url', 'display_url', 'delete_url', 'filename', 'mime', 'provider', 'uploaded_at'] as const;
+  return value.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw badRequest('Each inline image must be an object.');
+    const source = item as Record<string, unknown>;
+    if (typeof source.url !== 'string' || !source.url.trim()) throw badRequest('Each inline image needs a URL.');
+    const result: Record<string, unknown> = { url: source.url };
+    for (const field of fields.slice(1)) {
+      if (source[field] === undefined) continue;
+      if (source[field] === null && field === 'uploaded_at') {
+        result[field] = null;
+        continue;
+      }
+      if (typeof source[field] !== 'string') throw badRequest(`inline_media.${field} must be text.`);
+      result[field] = source[field];
+    }
+    if (source.size !== undefined) {
+      const size = Number(source.size);
+      if (!Number.isFinite(size) || size < 0) throw badRequest('inline_media.size must be a positive number.');
+      result.size = size;
+    }
+    const serialized = JSON.stringify(result);
+    if (serialized.length > 4096) throw badRequest('An inline image metadata record is too large.');
+    return result;
+  });
+}
 
 /** Only explicitly editable columns cross the API boundary. */
 function editableValues(body: unknown): Record<string, unknown> {
@@ -282,13 +401,26 @@ function editableValues(body: unknown): Record<string, unknown> {
     const value = input[field];
     if (value === null) {
       if (field === 'title' || field === 'status') throw badRequest(`${field} cannot be empty.`);
-      values[field] = null;
+      // These blogs columns are NOT NULL. Empty text is safer than sending a
+      // null from an older editor when a thumbnail or description is cleared.
+      values[field] = '';
       continue;
     }
     if (typeof value !== 'string') throw badRequest(`${field} must be text.`);
     if (field === 'title' && !value.trim()) throw badRequest('The article title cannot be empty.');
-    if (field === 'status' && !value.trim()) throw badRequest('The article status cannot be empty.');
+    if (field === 'status' && !['Draft', 'Publish'].includes(value)) {
+      throw badRequest('status must be Draft or Publish.');
+    }
+    if (field === 'imgbb_delete_url' && value.length > 2048) throw badRequest('imgbb_delete_url is too long.');
     values[field] = value;
+  }
+
+  for (const field of ['category_id', 'author_id']) {
+    if (!Object.prototype.hasOwnProperty.call(input, field)) continue;
+    const value = input[field];
+    if (value === null || value === '') values[field] = null;
+    else if (typeof value === 'string' && value.trim().length <= 100) values[field] = value.trim();
+    else throw badRequest(`${field} must be a database identifier or null.`);
   }
 
   if (Object.prototype.hasOwnProperty.call(input, 'published_date')) {
@@ -307,9 +439,23 @@ function editableValues(body: unknown): Record<string, unknown> {
     const value = input.tags;
     if (value === null) values.tags = [];
     else if (Array.isArray(value) && value.every((tag) => typeof tag === 'string')) {
-      values.tags = value.map((tag) => tag.trim()).filter(Boolean);
+      const tags: string[] = [];
+      const seen = new Set<string>();
+      for (const raw of value) {
+        const tag = nfc(raw).replace(/^#+/, '').replace(/\s+/g, ' ');
+        if (!tag || tag.length > 120) continue;
+        const key = tag.toLocaleLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        tags.push(tag);
+        if (tags.length >= 30) break;
+      }
+      values.tags = tags;
     } else throw badRequest('tags must be an array of text.');
   }
+
+  if (Object.prototype.hasOwnProperty.call(input, 'image_meta')) values.image_meta = jsonObject(input.image_meta, 'image_meta');
+  if (Object.prototype.hasOwnProperty.call(input, 'inline_media')) values.inline_media = inlineMedia(input.inline_media);
 
   for (const field of ['is_slider', 'is_feature', 'is_special_article']) {
     if (!Object.prototype.hasOwnProperty.call(input, field)) continue;
@@ -321,6 +467,78 @@ function editableValues(body: unknown): Record<string, unknown> {
   return values;
 }
 
+/** Unicode-aware slugs retain Bengali letters and combining vowel marks. */
+export function slugifyArticle(value: string): string {
+  const clean = value
+    .normalize('NFC')
+    .replace(/\.kehem$/i, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^\p{L}\p{N}\p{M}-]/gu, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const shortened = Array.from(clean).slice(0, 180).join('').replace(/-+$/g, '');
+  return shortened || `article-${Date.now().toString(36)}`;
+}
+
+const textValue = (values: Record<string, unknown>, field: string): string =>
+  typeof values[field] === 'string' ? values[field] as string : '';
+
+/** Create a publishable blogs row; never copy submitted_blogs-only fields. */
+export async function createStudioArticle(
+  db: Db,
+  body: unknown,
+  session: StudioSession,
+): Promise<StudioArticleRecord> {
+  const values = editableValues(body);
+  const title = textValue(values, 'title').trim();
+  if (!title) throw badRequest('The article title cannot be empty.');
+  const suppliedSlug = textValue(values, 'slug').trim();
+  const status = values.status === undefined ? 'Draft' : textValue(values, 'status');
+  const record: Record<string, unknown> = {
+    title,
+    sub_title: textValue(values, 'sub_title'),
+    image: textValue(values, 'image'),
+    imgbb_delete_url: textValue(values, 'imgbb_delete_url'),
+    image_meta: values.image_meta ?? {},
+    inline_media: values.inline_media ?? [],
+    content: textValue(values, 'content'),
+    category_id: values.category_id ?? null,
+    category_title: textValue(values, 'category_title'),
+    category_slug: textValue(values, 'category_slug'),
+    author_id: values.author_id ?? null,
+    author_name: textValue(values, 'author_name'),
+    author_image: textValue(values, 'author_image'),
+    status,
+    tags: values.tags ?? [],
+    seo_description: textValue(values, 'seo_description'),
+    slug: suppliedSlug ? slugifyArticle(suppliedSlug) : slugifyArticle(title),
+    is_slider: values.is_slider ?? false,
+    is_feature: values.is_feature ?? false,
+    is_special_article: values.is_special_article ?? false,
+    published_date: values.published_date ?? null,
+  };
+  const automaticSlug = !suppliedSlug;
+  const baseSlug = String(record.slug);
+  let inserted: Record<string, unknown>[] = [];
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      inserted = await db.insert('blogs', record, session.sid, true);
+      break;
+    } catch (cause) {
+      const duplicate = cause instanceof ApiError && cause.status === 409 && cause.code === '23505';
+      if (!duplicate) throw cause;
+      if (!automaticSlug) throw new ApiError(409, 'slug_taken', 'That URL slug is already in use.');
+      if (attempt === 5) throw new ApiError(409, 'slug_taken', 'The article slug could not be made unique.');
+      record.slug = `${baseSlug}-${attempt + 2}`;
+    }
+  }
+  const id = typeof inserted[0]?.id === 'string' ? inserted[0].id : '';
+  if (!id) throw notFound('The new article could not be loaded after creation.');
+  return getStudioArticle(db, id, session);
+}
+
 export async function updateStudioArticle(
   db: Db,
   value: string,
@@ -329,6 +547,7 @@ export async function updateStudioArticle(
 ): Promise<StudioArticleRecord> {
   const id = articleId(value);
   const values = editableValues(body);
+  if (values.slug === '') throw badRequest('The article slug cannot be empty.');
   const updated = await db.patch('blogs', { id: `eq.${id}` }, values, session.sid, true);
   if (!updated.length) throw notFound('Article not found or could not be updated.');
   return getStudioArticle(db, id, session);

@@ -1,8 +1,8 @@
 import { unavailable } from './errors.js';
 
 /**
- * Everything the API needs from the environment. Only two of these are secrets:
- * SUPABASE_SERVICE_ROLE_KEY and AUTH_JWT_SECRET. They are read here and never
+ * Everything the API needs from the environment. SUPABASE_SERVICE_ROLE_KEY,
+ * AUTH_JWT_SECRET, and IMGBB_API_KEY are secrets. They are read here and never
  * leave the server — no response, log line or error message contains them.
  */
 export interface Env {
@@ -17,6 +17,8 @@ export interface Env {
    */
   publicKey: string;
   jwtSecret: string;
+  /** Server-only ImgBB credential. Never include this in a browser bundle. */
+  imgbbApiKey: string;
   tokenTtlSeconds: number;
   allowedOrigins: string[];
   nodeEnv: string;
@@ -31,6 +33,7 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
     serviceKey: source.SUPABASE_SERVICE_ROLE_KEY || '',
     publicKey: source.SUPABASE_PUBLISHABLE_KEY || DEFAULT_PUBLISHABLE_KEY,
     jwtSecret: source.AUTH_JWT_SECRET || '',
+    imgbbApiKey: source.IMGBB_API_KEY || '',
     tokenTtlSeconds: Number(source.AUTH_TOKEN_TTL_SECONDS || 900),
     allowedOrigins: (source.API_ALLOWED_ORIGINS || '')
       .split(',')

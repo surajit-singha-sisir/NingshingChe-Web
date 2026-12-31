@@ -129,9 +129,12 @@ onMounted(load);
           <h2 id="articles-heading" class="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">Articles</h2>
           <p class="mt-2 max-w-2xl text-sm text-muted sm:text-base">Manage every published article and draft from one place.</p>
         </div>
-        <button type="button" class="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand sm:self-auto" :disabled="loading" @click="load">
-          <i :class="['fa-solid', loading ? 'fa-spinner fa-spin' : 'fa-rotate']" aria-hidden="true"></i> Refresh
-        </button>
+        <div class="flex flex-wrap gap-2 self-start sm:self-auto">
+          <router-link to="/studio/articles/new" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90"><i class="fa-solid fa-plus" aria-hidden="true"></i> New article</router-link>
+          <button type="button" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand" :disabled="loading" @click="load">
+            <i :class="['fa-solid', loading ? 'fa-spinner fa-spin' : 'fa-rotate']" aria-hidden="true"></i> Refresh
+          </button>
+        </div>
       </div>
 
       <div v-if="notice" class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">{{ notice }}</div>

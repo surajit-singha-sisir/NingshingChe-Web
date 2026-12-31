@@ -4,11 +4,15 @@ import { readEnv, assertConfigured, type Env } from './env.js';
 import { ApiError, badRequest, forbidden, notFound, tooMany, unauthorized } from './errors.js';
 import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
 import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
+import { uploadImgbbImage } from './imgbb.js';
 import {
+  createStudioArticle,
   deleteStudioArticle,
   getStudioArticle,
   hasDashboardPermission,
+  listStudioArticleOptions,
   listStudioArticles,
+  listStudioTags,
   requireStudioSession,
   updateStudioArticle,
   type StudioSession,
@@ -107,6 +111,43 @@ const routes: Route[] = [
       const items = await listStudioArticles(db, studio as StudioSession);
       return { body: { items, total: items.length }, cache: 0 };
     },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/articles$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, req, studio }) => ({
+      body: await createStudioArticle(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/tags$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioTags(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/article-options$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ db, studio }) => ({
+      body: await listStudioArticleOptions(db, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/uploads\/imgbb$/,
+    studioAuth: true,
+    permission: 'blogs',
+    handler: async ({ env, req }) => ({ body: await uploadImgbbImage(env, req.body), cache: 0 }),
   },
   {
     method: 'GET',

@@ -69,6 +69,27 @@ export class Db {
     return (await response.json()) as T;
   }
 
+  /** Insert only from a caller-controlled, allow-listed article payload. */
+  async insert(
+    table: string,
+    values: Record<string, unknown>,
+    session?: string,
+    returnRows = false,
+  ): Promise<Record<string, unknown>[]> {
+    const response = await fetch(`${this.env.supabaseUrl}/rest/v1/${encodeURIComponent(table)}`, {
+      method: 'POST',
+      headers: this.headers(session, {
+        'Content-Type': 'application/json',
+        Prefer: returnRows ? 'return=representation' : 'return=minimal',
+      }),
+      body: JSON.stringify(values),
+    });
+    if (!response.ok) throw await this.failure(response, table);
+    if (!returnRows || response.status === 204) return [];
+    const data = await response.json() as unknown;
+    return Array.isArray(data) ? data as Record<string, unknown>[] : [data as Record<string, unknown>];
+  }
+
   async patch(
     table: string,
     filters: Record<string, string>,

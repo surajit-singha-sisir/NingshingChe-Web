@@ -1,32 +1,53 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import StudioShell from '../components/dashboard/StudioShell.vue';
+import VisualWeaverEditor from '../components/VisualWeaverEditor.vue';
+import TagInput from '../components/TagInput.vue';
 import { useMeta } from '../composables/useMeta';
+import { useImgbbUploader } from '../composables/useImgbbUploader';
 import { hasStudioSession, studioApi } from '../studio-api';
 import { ApiError } from '../api';
 import { absoluteUrl } from '../../meta';
-import type { StudioArticle, StudioArticleUpdate } from '../types';
+import { sanitizeHtml } from '../../sanitize';
+import type {
+  StudioArticle,
+  StudioArticleOptions,
+  StudioArticleUpdate,
+  StudioInlineMedia,
+  StudioImageMeta,
+} from '../types';
 
 const route = useRoute();
-const articleId = computed(() => String(route.params.id || ''));
+const router = useRouter();
+const isNew = computed(() => route.name === 'studio-article-new');
+const articleId = computed(() => isNew.value ? '' : String(route.params.id || ''));
 const article = ref<StudioArticle | null>(null);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
 const notice = ref('');
 const authRequired = ref(false);
+const editorError = ref('');
+const options = ref<StudioArticleOptions>({ categories: [], authors: [] });
+const tagSuggestions = ref<{ tag: string; count: number }[]>([]);
+const tags = ref<string[]>([]);
+const inlineMedia = ref<StudioInlineMedia[]>([]);
+const slugTouched = ref(false);
+const lastUploadedThumbnail = ref('');
+const uploader = useImgbbUploader();
 
 const form = reactive({
   title: '',
   subtitle: '',
-  author: '',
-  category: '',
+  categoryId: '',
+  authorId: '',
   publishedDate: '',
   status: 'Draft',
   slug: '',
   image: '',
-  tags: '',
+  imgbbDeleteUrl: '',
+  imageMeta: {} as StudioImageMeta,
   seoDescription: '',
   content: '',
   featured: false,
@@ -35,31 +56,52 @@ const form = reactive({
 });
 
 useMeta(() => ({
-  title: article.value ? `Edit ${article.value.title}` : 'Edit article',
-  path: `/studio/articles/${articleId.value}/edit`,
+  title: isNew.value ? 'New article' : article.value ? `Edit ${article.value.title}` : 'Edit article',
+  path: isNew.value ? '/studio/articles/new' : `/studio/articles/${articleId.value}/edit`,
   noindex: true,
 }));
 
 function messageOf(cause: unknown): string {
-  return cause instanceof ApiError ? cause.message : 'The article could not be loaded or saved.';
+  if (cause instanceof ApiError) return cause.message;
+  if (cause instanceof Error) return cause.message;
+  return 'The article request could not be completed.';
+}
+
+function resetForm(): void {
+  article.value = null;
+  Object.assign(form, {
+    title: '', subtitle: '', categoryId: '', authorId: '', publishedDate: '', status: 'Draft', slug: '',
+    image: '', imgbbDeleteUrl: '', imageMeta: {}, seoDescription: '', content: '',
+    featured: false, slider: false, special: false,
+  });
+  tags.value = [];
+  inlineMedia.value = [];
+  slugTouched.value = false;
+  lastUploadedThumbnail.value = '';
+  editorError.value = '';
 }
 
 function fillForm(value: StudioArticle): void {
   article.value = value;
   form.title = value.title;
   form.subtitle = value.subtitle;
-  form.author = value.author;
-  form.category = value.category;
+  form.categoryId = value.categoryId || '';
+  form.authorId = value.authorId || '';
   form.publishedDate = value.publishedDate;
   form.status = value.status;
   form.slug = value.slug;
   form.image = value.image;
-  form.tags = value.tags.join(', ');
+  form.imgbbDeleteUrl = value.imgbbDeleteUrl || '';
+  form.imageMeta = { ...(value.imageMeta || {}) };
   form.seoDescription = value.seoDescription;
   form.content = value.content;
   form.featured = value.featured;
   form.slider = value.slider;
   form.special = value.special;
+  tags.value = [...value.tags];
+  inlineMedia.value = value.inlineMedia.map((item) => ({ ...item }));
+  slugTouched.value = Boolean(value.slug);
+  lastUploadedThumbnail.value = value.image;
 }
 
 async function load(): Promise<void> {
@@ -67,13 +109,21 @@ async function load(): Promise<void> {
   error.value = '';
   notice.value = '';
   authRequired.value = false;
-  if (!articleId.value || !hasStudioSession()) {
+  resetForm();
+  if (!hasStudioSession()) {
     authRequired.value = true;
     loading.value = false;
     return;
   }
   try {
-    fillForm(await studioApi.get(articleId.value));
+    const [value, referenceOptions, tagList] = await Promise.all([
+      isNew.value ? Promise.resolve(null) : studioApi.get(articleId.value),
+      studioApi.options(),
+      studioApi.tags(),
+    ]);
+    options.value = referenceOptions;
+    tagSuggestions.value = tagList.items;
+    if (value) fillForm(value);
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
     else error.value = messageOf(cause);
@@ -82,19 +132,48 @@ async function load(): Promise<void> {
   }
 }
 
+function slugify(value: string): string {
+  const clean = value.normalize('NFC').replace(/\.kehem$/i, '').toLowerCase().trim()
+    .replace(/[\s_]+/g, '-').replace(/[^\p{L}\p{N}\p{M}-]/gu, '')
+    .replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+  return Array.from(clean).slice(0, 180).join('').replace(/-+$/g, '') || `article-${Date.now().toString(36)}`;
+}
+
+function autoSlug(): void {
+  if (isNew.value && !slugTouched.value) form.slug = slugify(form.title);
+}
+function markSlugTouched(): void { slugTouched.value = true; }
+function generateSlug(): void {
+  form.slug = slugify(form.title);
+  slugTouched.value = true;
+}
+
+function activeInlineMedia(): StudioInlineMedia[] {
+  if (typeof DOMParser === 'undefined') return inlineMedia.value;
+  const documentFragment = new DOMParser().parseFromString(form.content, 'text/html');
+  const urls = new Set(Array.from(documentFragment.querySelectorAll('img[src]'))
+    .map((image) => image.getAttribute('src') || ''));
+  return inlineMedia.value.filter((item) => urls.has(item.url) || urls.has(item.display_url || ''));
+}
+
 function updatePayload(): StudioArticleUpdate {
+  const content = sanitizeHtml(form.content);
+  form.content = content;
   return {
     title: form.title.trim(),
     subtitle: form.subtitle,
-    author: form.author,
-    category: form.category,
+    image: form.image || '',
+    imgbbDeleteUrl: form.imgbbDeleteUrl || '',
+    imageMeta: form.imageMeta || {},
+    inlineMedia: activeInlineMedia(),
+    content,
+    categoryId: form.categoryId || null,
+    authorId: form.authorId || null,
     publishedDate: form.publishedDate || null,
     status: form.status,
-    slug: form.slug.trim(),
-    image: form.image || null,
-    tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+    slug: isNew.value && !slugTouched.value ? '' : form.slug.trim(),
+    tags: [...tags.value],
     seoDescription: form.seoDescription,
-    content: form.content,
     featured: form.featured,
     slider: form.slider,
     special: form.special,
@@ -108,11 +187,23 @@ async function save(): Promise<void> {
     error.value = 'Enter an article title before saving.';
     return;
   }
-  if (!articleId.value || saving.value) return;
+  if (uploader.uploading.value) {
+    error.value = 'Wait for the image upload to finish before saving.';
+    return;
+  }
+  if (saving.value) return;
   saving.value = true;
   try {
-    fillForm(await studioApi.update(articleId.value, updatePayload()));
-    notice.value = 'Changes saved successfully.';
+    const payload = updatePayload();
+    if (isNew.value) {
+      const created = await studioApi.create(payload);
+      article.value = created;
+      notice.value = 'Article created successfully.';
+      await router.replace({ name: 'studio-article-edit', params: { id: created.id } });
+    } else if (articleId.value) {
+      fillForm(await studioApi.update(articleId.value, payload));
+      notice.value = 'Changes saved successfully.';
+    }
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
     else error.value = messageOf(cause);
@@ -121,25 +212,91 @@ async function save(): Promise<void> {
   }
 }
 
+async function thumbnailChanged(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  error.value = '';
+  notice.value = '';
+  try {
+    const result = await uploader.upload(file);
+    form.image = result.url;
+    form.imgbbDeleteUrl = result.delete_url;
+    form.imageMeta = { ...result.image_meta };
+    lastUploadedThumbnail.value = result.url;
+    notice.value = 'Thumbnail uploaded. Save the article to keep its image metadata.';
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
+    else error.value = messageOf(cause);
+  } finally {
+    input.value = '';
+  }
+}
+
+function thumbnailUrlInput(): void {
+  if (form.image !== lastUploadedThumbnail.value) {
+    form.imgbbDeleteUrl = '';
+    form.imageMeta = {};
+  }
+}
+
+function removeThumbnail(): void {
+  form.image = '';
+  form.imgbbDeleteUrl = '';
+  form.imageMeta = {};
+  lastUploadedThumbnail.value = '';
+}
+
+async function uploadInlineImage(file: File): Promise<string> {
+  try {
+    const result = await uploader.upload(file);
+    const media: StudioInlineMedia = {
+      url: result.url,
+      display_url: result.display_url,
+      delete_url: result.delete_url,
+      filename: result.filename,
+      size: result.size,
+      mime: result.mime,
+      provider: result.provider,
+      uploaded_at: result.uploaded_at,
+    };
+    if (!inlineMedia.value.some((item) => item.url === media.url)) {
+      inlineMedia.value = [...inlineMedia.value, media];
+    }
+    notice.value = 'Image uploaded. Save the article to keep its inline media metadata.';
+    return result.url;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
+    else error.value = messageOf(cause);
+    throw cause;
+  }
+}
+
 function publicUrl(): string {
   const value = article.value;
-  // Match the reader API's published-only contract exactly.
-  if (!value?.path || value.status.trim().toLowerCase() !== 'publish') return '';
+  if (isNew.value || !value?.path || value.status.trim().toLowerCase() !== 'publish') return '';
   return absoluteUrl(value.path);
 }
 
-watch(articleId, () => { if (typeof window !== 'undefined') void load(); });
+function hasCategory(id: string): boolean {
+  return options.value.categories.some((category) => category.id === id);
+}
+function hasAuthor(id: string): boolean {
+  return options.value.authors.some((author) => author.id === id);
+}
+
+watch(() => route.fullPath, () => { if (typeof window !== 'undefined') void load(); });
 onMounted(load);
 </script>
 
 <template>
-  <StudioShell active="articles" title="Edit article">
+  <StudioShell active="articles" :title="isNew ? 'New article' : 'Edit article'">
     <section aria-labelledby="edit-heading">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p class="text-xs font-bold uppercase tracking-[0.16em] text-brand">Content library</p>
-          <h2 id="edit-heading" class="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">Edit article</h2>
-          <p class="mt-2 max-w-2xl text-sm text-muted sm:text-base">Update the article details and publishing settings.</p>
+          <h2 id="edit-heading" class="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">{{ isNew ? 'New article' : 'Edit article' }}</h2>
+          <p class="mt-2 max-w-2xl text-sm text-muted sm:text-base">{{ isNew ? 'Write a draft or publish directly to the article library.' : 'Update the article details and publishing settings.' }}</p>
         </div>
         <router-link to="/studio/articles" class="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand sm:self-auto"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to articles</router-link>
       </div>
@@ -156,22 +313,42 @@ onMounted(load);
 
       <div v-else-if="loading" class="mt-6 grid min-h-64 place-items-center rounded-2xl border border-line bg-surface text-muted shadow-card" role="status"><span><i class="fa-solid fa-spinner fa-spin mr-2 text-brand" aria-hidden="true"></i>Loading article…</span></div>
 
-      <form v-else-if="article" class="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]" @submit.prevent="save">
+      <form v-else-if="isNew || article" class="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]" @submit.prevent="save">
         <div class="grid gap-5">
           <section class="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
             <h3 class="text-lg font-bold text-ink">Article content</h3>
             <div class="mt-5 grid gap-5">
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Title <span class="text-red-600" aria-hidden="true">*</span><input v-model="form.title" type="text" required maxlength="300" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Title <span class="text-red-600" aria-hidden="true">*</span><input v-model="form.title" type="text" required maxlength="300" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" @input="autoSlug" /></label>
               <label class="grid gap-2 text-sm font-semibold text-ink2">Subtitle<textarea v-model="form.subtitle" rows="2" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"></textarea></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Content<textarea v-model="form.content" rows="16" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-mono text-sm font-normal leading-6 text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"></textarea><span class="text-xs font-normal text-muted">HTML is sanitized when the public article is rendered.</span></label>
+              <div class="grid gap-2 text-sm font-semibold text-ink2">
+                <span>Content</span>
+                <VisualWeaverEditor v-model="form.content" :on-image-upload="uploadInlineImage" @load-error="editorError = $event" />
+                <p v-if="editorError" class="text-xs font-normal text-red-600" role="alert">{{ editorError }}</p>
+                <p v-if="uploader.uploading" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Compressing and uploading image…</p>
+                <p v-if="uploader.error" class="text-xs font-normal text-red-600" role="alert">{{ uploader.error }}</p>
+                <span class="text-xs font-normal text-muted">Use the toolbar for rich text. Images are compressed before upload; public HTML is sanitized when rendered.</span>
+              </div>
             </div>
           </section>
 
           <section class="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
-            <h3 class="text-lg font-bold text-ink">Search & social</h3>
+            <h3 class="text-lg font-bold text-ink">Thumbnail & search</h3>
             <div class="mt-5 grid gap-5">
+              <div class="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-start">
+                <div class="grid h-28 w-full place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted sm:w-40">
+                  <img v-if="form.image" :src="form.image" alt="Thumbnail preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" />
+                  <i v-else class="fa-regular fa-image text-3xl" aria-hidden="true"></i>
+                </div>
+                <div class="grid gap-3">
+                  <label class="grid gap-2 text-sm font-semibold text-ink2">Upload thumbnail<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-soft file:px-3 file:py-2 file:font-bold file:text-ink2" :disabled="uploader.uploading" @change="thumbnailChanged" /></label>
+                  <p class="text-xs font-normal text-muted">JPG, PNG, or WebP. The image is resized and compressed before upload.</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button v-if="form.image" type="button" class="min-h-9 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 transition hover:bg-red-50" :disabled="uploader.uploading" @click="removeThumbnail">Remove thumbnail</button>
+                  </div>
+                </div>
+              </div>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Thumbnail URL<input v-model="form.image" type="url" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="https://…" @input="thumbnailUrlInput" /><span class="text-xs font-normal text-muted">The ImgBB delete URL and metadata are retained when you upload and save.</span></label>
               <label class="grid gap-2 text-sm font-semibold text-ink2">SEO description<textarea v-model="form.seoDescription" rows="3" maxlength="500" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"></textarea></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Thumbnail URL<input v-model="form.image" type="url" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="https://…" /></label>
             </div>
           </section>
         </div>
@@ -181,11 +358,11 @@ onMounted(load);
             <h3 class="text-lg font-bold text-ink">Publishing</h3>
             <div class="mt-5 grid gap-4">
               <label class="grid gap-2 text-sm font-semibold text-ink2">Status<select v-model="form.status" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"><option value="Draft">Draft</option><option value="Publish">Publish</option><option v-if="form.status !== 'Draft' && form.status !== 'Publish'" :value="form.status">{{ form.status }}</option></select></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Author<input v-model="form.author" type="text" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Category<input v-model="form.category" type="text" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">URL slug<input v-model="form.slug" type="text" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Tags<input v-model="form.tags" type="text" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="tag one, tag two" /><span class="text-xs font-normal text-muted">Separate tags with commas.</span></label>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /><span class="text-xs font-normal text-muted">Leave blank for a draft; publishing assigns a date if needed.</span></label>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Category<select v-model="form.categoryId" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"><option value="">Uncategorized</option><option v-for="category in options.categories" :key="category.id" :value="category.id">{{ category.title }}</option><option v-if="form.categoryId && !hasCategory(form.categoryId)" :value="form.categoryId">{{ article?.category || form.categoryId }}</option></select></label>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Author<select v-model="form.authorId" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"><option value="">Unassigned</option><option v-for="author in options.authors" :key="author.id" :value="author.id">{{ author.title }}</option><option v-if="form.authorId && !hasAuthor(form.authorId)" :value="form.authorId">{{ article?.author || form.authorId }}</option></select></label>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">URL slug<div class="flex gap-2"><input v-model="form.slug" type="text" class="min-w-0 flex-1 rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="Generated from title" @input="markSlugTouched" /><button type="button" class="min-h-11 rounded-xl border border-line px-3 text-xs font-bold text-brand transition hover:bg-soft" @click="generateSlug">Generate</button></div><span class="text-xs font-normal text-muted">Leave blank when creating to generate it automatically.</span></label>
+              <div class="grid gap-2 text-sm font-semibold text-ink2"><span>Tags</span><TagInput v-model="tags" :suggestions="tagSuggestions" /></div>
             </div>
           </section>
 
@@ -201,7 +378,7 @@ onMounted(load);
           <a v-if="publicUrl()" :href="publicUrl()" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand">View public article<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
 
           <div class="flex flex-col gap-2 sm:flex-row lg:flex-col">
-            <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : 'Save changes' }}</button>
+            <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving || uploader.uploading"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : isNew ? 'Create article' : 'Save changes' }}</button>
             <router-link to="/studio/articles" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:bg-soft">Cancel</router-link>
           </div>
         </aside>

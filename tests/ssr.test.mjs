@@ -25,6 +25,7 @@ const skip = built ? false : 'run `npm run build` first: ssr-dist/ is generated'
 process.env.SUPABASE_URL = 'https://example.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key-do-not-print';
 process.env.AUTH_JWT_SECRET = 'test-secret-0123456789-abcdefghijklmnop';
+process.env.IMGBB_API_KEY = 'test-imgbb-secret-do-not-print';
 
 const calls = [];
 globalThis.fetch = async (url) => {
@@ -150,7 +151,7 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     assert.ok(publicDoc.includes(`property="${key}"`) || publicDoc.includes(`name="${key}"`), `missing ${key}`);
   }
 
-  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/articles/article-1/edit']) {
+  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/articles/new', '/studio/articles/article-1/edit']) {
     const { result, doc } = await renderPage(route);
     assert.equal(result.statusCode, 200, `${route} should render`);
     assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
@@ -203,6 +204,8 @@ test('article HTML is sanitised on the server, not stripped', { skip }, async ()
 test('no secret reaches the HTML', { skip }, async () => {
   const { doc } = await renderPage('/');
   assert.equal(doc.includes('test-service-role-key-do-not-print'), false);
+  assert.equal(doc.includes('test-imgbb-secret-do-not-print'), false);
+  assert.equal(doc.includes('IMGBB_API_KEY'), false);
   assert.equal(doc.includes('AUTH_JWT_SECRET'), false);
   assert.equal(doc.includes('SUPABASE_SERVICE_ROLE_KEY'), false);
 });

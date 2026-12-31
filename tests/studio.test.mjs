@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { Readable } from 'node:stream';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, '.tmp-api', 'server');
 if (!fs.existsSync(path.join(out, 'router.js'))) throw new Error('Run npm run test:api first');
 const { handle } = await import(new URL(`file://${path.join(out, 'router.js')}`).href);
 const { readEnv } = await import(new URL(`file://${path.join(out, 'env.js')}`).href);
+const { readJsonBody, MAX_JSON_BODY_BYTES } = await import(new URL(`file://${path.join(out, 'body.js')}`).href);
 
 const env = readEnv({
   SUPABASE_URL: 'https://example.supabase.co',
@@ -29,7 +31,7 @@ function call(method, route, options = {}) {
   return handle({
     method, path: route, query: {}, body: options.body,
     headers: options.headers || {}, ip: `test-${Math.random()}`,
-  }, env);
+  }, options.env || env);
 }
 
 function stub(reply) {
@@ -38,6 +40,7 @@ function stub(reply) {
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url: String(url), init });
     const result = typeof reply === 'function' ? reply(String(url), init, calls.length) : reply;
+    if (result instanceof Response) return result;
     return {
       ok: true, status: 200, headers: { get: () => null },
       json: async () => result,
@@ -173,9 +176,250 @@ test('deletion succeeds only after the database confirms an affected row', async
   } finally { stubbed.restore(); }
 });
 
+test('JSON request bodies are parsed once and capped before upload processing', async () => {
+  const valid = Readable.from([Buffer.from('{"image":"data:image/png;base64,'), Buffer.from('aW1hZ2U="}')]);
+  assert.deepEqual(await readJsonBody(valid), { image: 'data:image/png;base64,aW1hZ2U=' });
+
+  const oversized = Readable.from([Buffer.alloc(MAX_JSON_BODY_BYTES + 1)]);
+  await assert.rejects(() => readJsonBody(oversized), (error) => {
+    assert.equal(error.status, 413);
+    assert.equal(error.code, 'payload_too_large');
+    return true;
+  });
+});
+
 test('the removed admin API remains unavailable', async () => {
   for (const route of ['/api/admin/rows', '/api/admin/schema', '/api/admin/audit']) {
     const response = await call('GET', route);
     assert.equal(response.status, 404);
   }
+});
+
+test('new article, tag, option, and upload routes all require a studio session', async () => {
+  const stubbed = stub({});
+  try {
+    for (const [method, route] of [
+      ['POST', '/api/studio/articles'],
+      ['GET', '/api/studio/tags'],
+      ['GET', '/api/studio/article-options'],
+      ['POST', '/api/studio/uploads/imgbb'],
+    ]) {
+      const response = await call(method, route, { body: method === 'POST' ? {} : undefined });
+      assert.equal(response.status, 401, `${method} ${route}`);
+    }
+    assert.equal(stubbed.calls.length, 0, 'anonymous requests must not reach the database or ImgBB');
+  } finally { stubbed.restore(); }
+});
+
+test('creating an article writes only allow-listed blogs fields and preserves media metadata', async () => {
+  let insertedPayload;
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return validSession;
+    if (init.method === 'POST' && url.includes('/rest/v1/blogs')) {
+      insertedPayload = JSON.parse(init.body);
+      return [{ ...articleRow, ...insertedPayload, id: 'article-new' }];
+    }
+    return [{ ...articleRow, ...insertedPayload, id: 'article-new' }];
+  });
+  try {
+    const response = await call('POST', '/api/studio/articles', {
+      headers: sessionHeaders,
+      body: {
+        id: 'attacker-controlled',
+        title: '  New article  ',
+        slug: '',
+        content: '<p>Body</p>',
+        category_id: 'category-1',
+        author_id: 'author-1',
+        image: 'https://i.ibb.co/test/thumbnail.webp',
+        imgbb_delete_url: 'https://ibb.co/delete/thumbnail',
+        image_meta: { provider: 'imgbb', filename: 'thumbnail.webp', uploaded_at: null },
+        inline_media: [{ url: 'https://i.ibb.co/test/inline.webp', uploaded_at: null }],
+        tags: [' Tag one ', 'tag one', 'Tag two'],
+        status: 'Draft',
+        contact: 'discard me',
+        writer_name: 'discard me',
+        reviewed_at: 'discard me',
+        converted_blog_id: 'discard me',
+        user_id: 'discard me',
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.ok(insertedPayload, 'the insert must reach blogs');
+    assert.equal(insertedPayload.title, 'New article');
+    assert.equal(insertedPayload.slug, 'new-article');
+    assert.equal(insertedPayload.status, 'Draft');
+    assert.equal(insertedPayload.published_date, null);
+    assert.deepEqual(insertedPayload.tags, ['Tag one', 'Tag two']);
+    assert.equal(insertedPayload.category_id, 'category-1');
+    assert.equal(insertedPayload.author_id, 'author-1');
+    assert.equal(insertedPayload.imgbb_delete_url, 'https://ibb.co/delete/thumbnail');
+    assert.equal(insertedPayload.image_meta.provider, 'imgbb');
+    assert.equal(insertedPayload.inline_media[0].uploaded_at, null);
+    for (const field of ['id', 'created_at', 'contact', 'writer_name', 'reviewed_at', 'converted_blog_id', 'user_id', 'views_count', 'reading_time_minutes']) {
+      assert.ok(!Object.prototype.hasOwnProperty.call(insertedPayload, field), `${field} must not be accepted`);
+    }
+    assert.equal(response.body.categoryId, 'category-1');
+    assert.equal(response.body.authorId, 'author-1');
+    assert.equal(response.body.imgbbDeleteUrl, 'https://ibb.co/delete/thumbnail');
+    assert.equal(response.body.imageMeta.provider, 'imgbb');
+    assert.equal(response.body.inlineMedia[0].url, 'https://i.ibb.co/test/inline.webp');
+    const insert = stubbed.calls.find((entry) => entry.init.method === 'POST' && entry.url.includes('/rest/v1/blogs'));
+    assert.equal(insert.init.headers['x-dashboard-session'], 'retained-session-token');
+  } finally { stubbed.restore(); }
+});
+
+test('automatic slugs get a suffix on collision but an explicit duplicate is a conflict', async () => {
+  const insertPayloads = [];
+  let inserts = 0;
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return validSession;
+    if (init.method === 'POST' && url.includes('/rest/v1/blogs')) {
+      const payload = JSON.parse(init.body);
+      insertPayloads.push(payload);
+      inserts += 1;
+      if (inserts === 1) {
+        return new Response(JSON.stringify({ code: '23505', message: 'duplicate slug' }), {
+          status: 409, headers: { 'content-type': 'application/json' },
+        });
+      }
+      return [{ ...articleRow, ...payload, id: 'article-new' }];
+    }
+    return [{ ...articleRow, ...insertPayloads.at(-1), id: 'article-new' }];
+  });
+  try {
+    const automatic = await call('POST', '/api/studio/articles', {
+      headers: sessionHeaders, body: { title: 'Same title', slug: '' },
+    });
+    assert.equal(automatic.status, 200);
+    assert.deepEqual(insertPayloads.map((payload) => payload.slug), ['same-title', 'same-title-2']);
+
+    inserts = 0;
+    insertPayloads.length = 0;
+    const explicit = await call('POST', '/api/studio/articles', {
+      headers: sessionHeaders, body: { title: 'Another title', slug: 'same-title' },
+    });
+    assert.equal(explicit.status, 409);
+    assert.equal(explicit.body.error.code, 'slug_taken');
+    assert.equal(insertPayloads.length, 1, 'an explicit collision must not silently create another row');
+  } finally { stubbed.restore(); }
+});
+
+test('creating an article requires a title before an insert', async () => {
+  const stubbed = stub((url) => url.includes('/rpc/dashboard_session') ? validSession : []);
+  try {
+    const response = await call('POST', '/api/studio/articles', {
+      headers: sessionHeaders, body: { content: '<p>Missing title</p>' },
+    });
+    assert.equal(response.status, 400);
+    assert.equal(stubbed.calls.some((entry) => entry.init.method === 'POST' && entry.url.includes('/rest/v1/blogs')), false);
+  } finally { stubbed.restore(); }
+});
+
+test('tag suggestions come only from published rows and are deduplicated', async () => {
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return validSession;
+    const offset = Number(new URL(url).searchParams.get('offset') || 0);
+    if (offset === 0) return [
+      { tags: ['Alpha', 'Beta', 'Alpha'] },
+      { tags: ['alpha', 'Gamma'] },
+    ];
+    return [];
+  });
+  try {
+    const response = await call('GET', '/api/studio/tags', { headers: sessionHeaders });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.items.find((item) => item.tag === 'Alpha'), { tag: 'Alpha', count: 2 });
+    assert.deepEqual(response.body.items.find((item) => item.tag === 'Beta'), { tag: 'Beta', count: 1 });
+    const read = stubbed.calls.find((entry) => entry.url.includes('/rest/v1/blogs'));
+    const url = new URL(read.url);
+    assert.equal(url.searchParams.get('status'), 'eq.Publish');
+    assert.equal(url.searchParams.get('select'), 'tags');
+    assert.equal(read.init.headers['x-dashboard-session'], 'retained-session-token');
+  } finally { stubbed.restore(); }
+});
+
+test('article options expose categories and authors through the protected endpoint', async () => {
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return validSession;
+    if (url.includes('/rest/v1/categories')) return [{ id: 'category-1', title: 'News', slug: 'news' }];
+    if (url.includes('/rest/v1/authors')) return [{ id: 'author-1', title: 'Editor', image: '' }];
+    return [];
+  });
+  try {
+    const response = await call('GET', '/api/studio/article-options', { headers: sessionHeaders });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.categories, [{ id: 'category-1', title: 'News', slug: 'news' }]);
+    assert.deepEqual(response.body.authors, [{ id: 'author-1', title: 'Editor', image: '' }]);
+  } finally { stubbed.restore(); }
+});
+
+test('ImgBB upload is server-side, authenticated, and returns safe metadata', async () => {
+  const secret = 'test-imgbb-secret';
+  let providerCalls = 0;
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return validSession;
+    if (url === 'https://api.imgbb.com/1/upload') {
+      providerCalls += 1;
+      assert.equal(init.method, 'POST');
+      assert.ok(init.body instanceof FormData);
+      assert.equal(init.body.get('key'), secret);
+      assert.ok(!url.includes(secret));
+      return {
+        success: true,
+        data: {
+          url: 'https://i.ibb.co/test/photo.webp',
+          display_url: 'https://i.ibb.co/test/photo.webp',
+          delete_url: 'https://ibb.co/delete/photo',
+          size: 123,
+          time: 1760000000,
+          image: { filename: 'photo.webp', mime: 'image/webp' },
+        },
+      };
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  try {
+    const response = await call('POST', '/api/studio/uploads/imgbb', {
+      headers: sessionHeaders,
+      env: { ...env, imgbbApiKey: secret },
+      body: {
+        image: `data:image/webp;base64,${Buffer.from('compressed-image').toString('base64')}`,
+        filename: 'photo.webp',
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(providerCalls, 1);
+    assert.equal(response.body.url, 'https://i.ibb.co/test/photo.webp');
+    assert.equal(response.body.delete_url, 'https://ibb.co/delete/photo');
+    assert.equal(response.body.image_meta.provider, 'imgbb');
+    assert.equal(response.body.image_meta.filename, 'photo.webp');
+    assert.equal(response.body.image_meta.size, 123);
+    assert.ok(!JSON.stringify(response.body).includes(secret));
+  } finally { stubbed.restore(); }
+});
+
+test('ImgBB upload fails closed when its server variable is missing or permission is absent', async () => {
+  const missing = stub((url) => url.includes('/rpc/dashboard_session') ? validSession : []);
+  try {
+    const response = await call('POST', '/api/studio/uploads/imgbb', {
+      headers: sessionHeaders,
+      env: { ...env, imgbbApiKey: '' },
+      body: { image: 'data:image/png;base64,aW1hZ2U=' },
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(response.body.error.details.missing, ['IMGBB_API_KEY']);
+    assert.equal(missing.calls.some((entry) => entry.url.includes('imgbb.com')), false);
+  } finally { missing.restore(); }
+
+  const forbiddenStub = stub({ ...validSession, user: { ...validSession.user, permissions: [] } });
+  try {
+    const response = await call('POST', '/api/studio/uploads/imgbb', {
+      headers: sessionHeaders,
+      env: { ...env, imgbbApiKey: 'test-imgbb-secret' },
+      body: { image: 'data:image/png;base64,aW1hZ2U=' },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(forbiddenStub.calls.some((entry) => entry.url.includes('imgbb.com')), false);
+  } finally { forbiddenStub.restore(); }
 });

@@ -24,17 +24,44 @@ export interface ArticleDetail extends Article {
   seoDescription: string;
 }
 
+export interface StudioImageMeta {
+  mime?: string;
+  size?: number;
+  filename?: string;
+  provider?: string;
+  display_url?: string;
+  uploaded_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface StudioInlineMedia {
+  url: string;
+  display_url?: string;
+  delete_url?: string;
+  filename?: string;
+  size?: number;
+  mime?: string;
+  provider?: string;
+  uploaded_at?: string | null;
+  [key: string]: unknown;
+}
+
 /** Editorial article shape used only by the authenticated Studio API. */
 export interface StudioArticle {
   id: string;
   title: string;
   subtitle: string;
   image: string;
+  imgbbDeleteUrl: string;
+  imageMeta: StudioImageMeta;
+  inlineMedia: StudioInlineMedia[];
   content: string;
   category: string;
   categorySlug: string;
+  categoryId: string;
   author: string;
   authorImage: string;
+  authorId: string;
   tags: string[];
   slug: string;
   path: string;
@@ -50,16 +77,37 @@ export interface StudioArticle {
 }
 
 export interface StudioArticleList { items: StudioArticle[]; total: number }
+export interface StudioTagList { items: { tag: string; count: number }[]; total: number }
+export interface StudioArticleOptions {
+  categories: { id: string; title: string; slug: string }[];
+  authors: { id: string; title: string; image: string }[];
+}
+export interface ImgbbUploadResult {
+  url: string;
+  display_url: string;
+  delete_url: string;
+  filename: string;
+  size: number;
+  mime: string;
+  provider: 'imgbb';
+  uploaded_at: string;
+  image_meta: StudioImageMeta;
+}
 
 export interface StudioArticleUpdate {
   title?: string;
   subtitle?: string | null;
   image?: string | null;
+  imgbbDeleteUrl?: string | null;
+  imageMeta?: StudioImageMeta | null;
+  inlineMedia?: StudioInlineMedia[] | null;
   content?: string;
   category?: string | null;
   categorySlug?: string | null;
+  categoryId?: string | null;
   author?: string | null;
   authorImage?: string | null;
+  authorId?: string | null;
   tags?: string[];
   slug?: string | null;
   publishedDate?: string | null;

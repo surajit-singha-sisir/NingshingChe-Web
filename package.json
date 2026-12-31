@@ -28,6 +28,7 @@
     "linkedom": "^0.18.15",
     "pdfjs-dist": "^6.5.438",
     "swiper": "^14.4.0",
+    "visual-weaver": "^1.3.3",
     "vue": "^3.5.48",
     "vue-router": "^4.6.5"
   },

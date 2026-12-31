@@ -1,5 +1,12 @@
 import { ApiError } from './api';
-import type { StudioArticle, StudioArticleList, StudioArticleUpdate } from './types';
+import type {
+  ImgbbUploadResult,
+  StudioArticle,
+  StudioArticleList,
+  StudioArticleOptions,
+  StudioArticleUpdate,
+  StudioTagList,
+} from './types';
 
 const SESSION_KEY = 'nc:admin-session';
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
@@ -42,9 +49,16 @@ export function hasStudioSession(): boolean {
   return Boolean(studioSessionToken());
 }
 
-type StudioMethod = 'GET' | 'PATCH' | 'DELETE';
+type StudioMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export interface ImgbbUploadInput {
+  image: string;
+  name?: string;
+  filename?: string;
+  originalName?: string;
+  mime?: string;
+}
 
-async function request<T>(method: StudioMethod, path: string, body?: StudioArticleUpdate): Promise<T> {
+async function request<T>(method: StudioMethod, path: string, body?: unknown): Promise<T> {
   const token = studioSessionToken();
   if (!token) throw new ApiError(401, 'Sign in to the editorial dashboard to continue.', 'unauthorized');
   if (!BASE && import.meta.env.VITE_STATIC_HOST === '1') {
@@ -87,11 +101,16 @@ const databaseFields: Record<keyof StudioArticleUpdate, string> = {
   title: 'title',
   subtitle: 'sub_title',
   image: 'image',
+  imgbbDeleteUrl: 'imgbb_delete_url',
+  imageMeta: 'image_meta',
+  inlineMedia: 'inline_media',
   content: 'content',
   category: 'category_title',
   categorySlug: 'category_slug',
+  categoryId: 'category_id',
   author: 'author_name',
   authorImage: 'author_image',
+  authorId: 'author_id',
   tags: 'tags',
   slug: 'slug',
   publishedDate: 'published_date',
@@ -113,8 +132,13 @@ function updatePayload(update: StudioArticleUpdate): Record<string, unknown> {
 
 export const studioApi = {
   list: () => request<StudioArticleList>('GET', '/api/studio/articles'),
+  create: (article: StudioArticleUpdate) => request<StudioArticle>('POST', '/api/studio/articles', updatePayload(article)),
   get: (id: string) => request<StudioArticle>('GET', articlePath(id)),
   update: (id: string, update: StudioArticleUpdate) =>
     request<StudioArticle>('PATCH', articlePath(id), updatePayload(update)),
   remove: (id: string) => request<{ ok: true; id: string }>('DELETE', articlePath(id)),
+  tags: () => request<StudioTagList>('GET', '/api/studio/tags'),
+  options: () => request<StudioArticleOptions>('GET', '/api/studio/article-options'),
+  uploadImage: (input: ImgbbUploadInput) =>
+    request<ImgbbUploadResult>('POST', '/api/studio/uploads/imgbb', input),
 };

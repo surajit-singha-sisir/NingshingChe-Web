@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readEnv } from '../src/server/env.js';
+import { readJsonBody } from '../src/server/body.js';
+import { ApiError } from '../src/server/errors.js';
 import { handle } from '../src/server/router.js';
 
 /**
@@ -21,19 +23,6 @@ function requestedPath(url: URL): string {
   const suffix = rewritten === '' || rewritten.startsWith('/') ? rewritten : `/${rewritten}`;
   return `/api${suffix}`;
 }
-async function readBody(req: IncomingMessage & { body?: unknown }): Promise<unknown> {
-  if (req.body !== undefined) return req.body;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk as Buffer));
-  if (!chunks.length) return undefined;
-  const text = Buffer.concat(chunks).toString('utf8');
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || '/', 'http://localhost');
   const forwarded = req.headers['x-forwarded-for'];
@@ -44,14 +33,26 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
   const query = Object.fromEntries(url.searchParams.entries());
   delete query.__path;
 
+  let body: unknown;
+  try {
+    body = ['POST', 'PATCH', 'PUT'].includes((req.method || 'GET').toUpperCase())
+      ? await readJsonBody(req)
+      : undefined;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    res.statusCode = error.status;
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.setHeader('cache-control', 'no-store');
+    res.end(JSON.stringify(error.toJSON()));
+    return;
+  }
+
   const result = await handle(
     {
       method: (req.method || 'GET').toUpperCase(),
       path: requestedPath(url),
       query,
-      body: ['POST', 'PATCH', 'PUT'].includes((req.method || 'GET').toUpperCase())
-        ? await readBody(req)
-        : undefined,
+      body,
       headers: req.headers as Record<string, string | undefined>,
       ip,
     },

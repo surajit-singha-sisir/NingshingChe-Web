@@ -26,20 +26,18 @@ function apiPlugin(mode: string): Plugin {
     configureServer(server) {
       const env = loadEnv(mode, process.cwd(), '');
       server.middlewares.use('/api', async (req, res, next) => {
+        let apiErrorClass: typeof import('./src/server/errors.js').ApiError | undefined;
         try {
-          const [{ handle }, { readEnv }] = await Promise.all([
+          const [{ handle }, { readEnv }, { readJsonBody }, { ApiError }] = await Promise.all([
             server.ssrLoadModule('/src/server/router.ts'),
             server.ssrLoadModule('/src/server/env.ts'),
+            server.ssrLoadModule('/src/server/body.ts'),
+            server.ssrLoadModule('/src/server/errors.ts'),
           ]);
-          const chunks: Buffer[] = [];
-          for await (const chunk of req) chunks.push(Buffer.from(chunk));
-          const raw = Buffer.concat(chunks).toString('utf8');
-          let body: unknown;
-          try {
-            body = raw ? JSON.parse(raw) : undefined;
-          } catch {
-            body = raw;
-          }
+          apiErrorClass = ApiError;
+          const body = ['POST', 'PATCH', 'PUT'].includes((req.method || 'GET').toUpperCase())
+            ? await readJsonBody(req)
+            : undefined;
           const url = new URL(req.originalUrl || req.url || '/api', 'http://localhost');
           const result = await handle(
             {
@@ -56,6 +54,13 @@ function apiPlugin(mode: string): Plugin {
           for (const [key, value] of Object.entries(result.headers || {})) res.setHeader(key, value);
           res.end(result.body === null ? '' : JSON.stringify(result.body));
         } catch (error) {
+          if (apiErrorClass && error instanceof apiErrorClass) {
+            res.statusCode = error.status;
+            res.setHeader('content-type', 'application/json; charset=utf-8');
+            res.setHeader('cache-control', 'no-store');
+            res.end(JSON.stringify(error.toJSON()));
+            return;
+          }
           next(error);
         }
       });
