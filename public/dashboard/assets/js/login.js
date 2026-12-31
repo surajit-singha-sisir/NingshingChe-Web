@@ -37,6 +37,10 @@
         message.textContent = 'Signed in successfully.';
         message.classList.remove('hidden', 'notice-warning');
         message.classList.add('notice-success');
+        // The standalone login page only authenticates; the Vue app owns the
+        // dashboard UI. Resolve ../studio from /dashboard/ (and from a
+        // deployment subpath) instead of leaving the user on the login screen.
+        window.location.assign(new URL('../studio', window.location.href).href);
       } catch (cause) {
         error.textContent = cause?.message || 'Unable to sign in. Please try again.';
         error.classList.remove('hidden');

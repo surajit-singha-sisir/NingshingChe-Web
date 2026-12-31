@@ -68,6 +68,7 @@ function bootLogin() {
   const password = form.elements.password;
   const sandbox = {
     console, navigator: { userAgent: 'login-test' },
+    location: { href: 'https://ningshingche.com/dashboard/', assign(url) { this.assigned = url; } },
     AbortController, DOMException, FormData, Blob, URL, URLSearchParams, Intl, TextEncoder,
     setTimeout: () => 1, clearTimeout() {}, dispatchEvent: () => true,
     CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
@@ -115,4 +116,5 @@ test('login uses dashboard_login through NC.api and preserves the session format
   assert.equal(sandbox.sessionStorage.getItem('nc:admin-session'), null);
   assert.equal(sandbox.NC.state.session.token, 'token');
   assert.match(message.textContent, /Signed in successfully/);
+  assert.equal(sandbox.location.assigned, 'https://ningshingche.com/studio');
 });
