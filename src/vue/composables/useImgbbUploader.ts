@@ -26,7 +26,9 @@ function messageOf(cause: unknown): string {
  * Shared browser uploader for thumbnails and editor images. Compression happens
  * locally; the session token goes only to our protected same-origin proxy.
  */
-export function useImgbbUploader() {
+type UploadImage = (input: ImgbbUploadInput) => Promise<ImgbbUploadResult>;
+
+export function useImgbbUploader(uploadImage: UploadImage = studioApi.uploadImage) {
   const uploading = ref(false);
   const progress = ref(0);
   const error = ref('');
@@ -49,7 +51,7 @@ export function useImgbbUploader() {
         mime: compressed.type,
       };
       progress.value = 60;
-      const result = await studioApi.uploadImage(input);
+      const result = await uploadImage(input);
       progress.value = 100;
       return result;
     } catch (cause) {

@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import DataTable from '../components/dashboard/DataTable.vue';
 import TableActions from '../components/dashboard/TableActions.vue';
 import StudioShell from '../components/dashboard/StudioShell.vue';
+import VisualWeaverLiteEditor from '../components/VisualWeaverLiteEditor.vue';
 import { ApiError } from '../api';
 import { useMeta } from '../composables/useMeta';
 import { useToast } from '../composables/useToast';
+import { useImgbbUploader } from '../composables/useImgbbUploader';
 import { hasStudioSession, studioApi } from '../studio-api';
+import { sanitizeHtml } from '../../sanitize';
 import type { DataTableColumn } from '../dashboard';
 import type { StudioWriter, StudioWriterInput } from '../types';
 
@@ -57,7 +60,8 @@ function sortBy(key: string): void {
 }
 
 function messageOf(cause: unknown): string {
-  return cause instanceof ApiError ? cause.message : 'The writer request could not be completed.';
+  if (cause instanceof ApiError || cause instanceof Error) return cause.message;
+  return 'The writer request could not be completed.';
 }
 
 async function load(): Promise<void> {
@@ -91,6 +95,7 @@ const editorOpen = ref(false);
 const editingWriterId = ref('');
 const saving = ref(false);
 const editorError = ref('');
+const biographyEditor = ref<{ getValue: () => string } | null>(null);
 const form = reactive<Required<StudioWriterInput>>({
   title: '',
   image: '',
@@ -99,6 +104,23 @@ const form = reactive<Required<StudioWriterInput>>({
   location: '',
   isVerified: false,
 });
+
+const imageTabs = [
+  { id: 'file' as const, label: 'Upload File' },
+  { id: 'url' as const, label: 'Upload URL' },
+];
+const imageTab = ref<'file' | 'url'>('file');
+const uploader = useImgbbUploader(studioApi.uploadWriterImage);
+const imageUploading = computed(() => uploader.uploading.value);
+const imageNotice = ref('');
+const imageError = ref('');
+
+function selectImageTab(id: 'file' | 'url', focus = false): void {
+  imageTab.value = id;
+  if (focus && typeof document !== 'undefined') {
+    void nextTick(() => document.getElementById(`writer-image-tab-${id}`)?.focus());
+  }
+}
 
 function openEditor(writer?: StudioWriter): void {
   editingWriterId.value = writer?.id || '';
@@ -111,30 +133,76 @@ function openEditor(writer?: StudioWriter): void {
     isVerified: writer?.verified || false,
   });
   editorError.value = '';
+  imageTab.value = 'file';
+  imageNotice.value = '';
+  imageError.value = '';
+  uploader.clearError();
   editorOpen.value = true;
 }
 
 function closeEditor(): void {
-  if (!saving.value) editorOpen.value = false;
+  if (!saving.value && !imageUploading.value) editorOpen.value = false;
+}
+
+async function profileImageChanged(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || imageUploading.value) return;
+  imageError.value = '';
+  imageNotice.value = '';
+  try {
+    const result = await uploader.upload(file);
+    form.image = result.url;
+    imageNotice.value = 'Image uploaded. Save the writer to keep it.';
+  } catch (cause) {
+    imageError.value = messageOf(cause);
+    if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
+  } finally {
+    input.value = '';
+  }
+}
+
+function imageUrlChanged(): void {
+  imageNotice.value = '';
+  imageError.value = '';
+}
+
+function clearProfileImage(): void {
+  if (imageUploading.value || saving.value) return;
+  form.image = '';
+  imageNotice.value = '';
+  imageError.value = '';
 }
 
 async function saveWriter(): Promise<void> {
   if (saving.value) return;
+  if (imageUploading.value) {
+    editorError.value = 'Wait for the profile image upload to finish before saving.';
+    return;
+  }
   if (!form.title.trim()) {
     editorError.value = 'Writer name is required.';
     return;
   }
   saving.value = true;
   editorError.value = '';
-  const payload: StudioWriterInput = {
-    title: form.title.trim(),
-    image: form.image.trim(),
-    designation: form.designation.trim(),
-    description: form.description.trim(),
-    location: form.location.trim(),
-    isVerified: form.isVerified,
-  };
   try {
+    // Read the live editor as well as v-model so a quick Save cannot drop the
+    // last keystrokes. Biographies use the same sanitizer as article content.
+    const biography = sanitizeHtml(biographyEditor.value?.getValue() ?? form.description).trim();
+    if (biography.length > 20_000) {
+      editorError.value = 'Biography must be 20,000 characters or fewer.';
+      return;
+    }
+    form.description = biography;
+    const payload: StudioWriterInput = {
+      title: form.title.trim(),
+      image: form.image.trim(),
+      designation: form.designation.trim(),
+      description: form.description,
+      location: form.location.trim(),
+      isVerified: form.isVerified,
+    };
     if (editingWriterId.value) await studioApi.updateWriter(editingWriterId.value, payload);
     else await studioApi.createWriter(payload);
     editorOpen.value = false;
@@ -243,20 +311,83 @@ onMounted(load);
       </template>
     </section>
 
-    <div v-if="editorOpen" class="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm" role="presentation" @click.self="closeEditor">
-      <section role="dialog" aria-modal="true" aria-labelledby="writer-editor-title" class="w-full max-w-2xl rounded-2xl border border-line bg-surface p-6 shadow-2xl">
-        <div class="flex items-start justify-between gap-4"><div><p class="text-xs font-bold uppercase tracking-[0.16em] text-brand">Writer profile</p><h3 id="writer-editor-title" class="mt-1 text-xl font-extrabold text-ink">{{ editingWriterId ? 'Edit writer' : 'New writer' }}</h3></div><button type="button" class="grid h-9 w-9 place-items-center rounded-xl text-muted hover:bg-soft hover:text-brand" aria-label="Close writer editor" :disabled="saving" @click="closeEditor"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-        <form class="mt-5 grid gap-4" @submit.prevent="saveWriter">
+    <div v-if="editorOpen" class="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" role="presentation" @click.self="closeEditor">
+      <section role="dialog" aria-modal="true" aria-labelledby="writer-editor-title" class="max-h-[calc(100vh-2rem)] w-full max-w-5xl overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-2xl sm:p-8">
+        <div class="flex items-start justify-between gap-4">
+          <div><p class="text-xs font-bold uppercase tracking-[0.16em] text-brand">Writer profile</p><h3 id="writer-editor-title" class="mt-1 text-xl font-extrabold text-ink sm:text-2xl">{{ editingWriterId ? 'Edit writer' : 'New writer' }}</h3></div>
+          <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-muted hover:bg-soft hover:text-brand" aria-label="Close writer editor" :disabled="saving || imageUploading" @click="closeEditor"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <form class="mt-6 grid gap-5" @submit.prevent="saveWriter">
           <label class="grid gap-2 text-sm font-bold text-ink">Writer name<input v-model="form.title" required maxlength="200" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-          <label class="grid gap-2 text-sm font-bold text-ink">Profile image URL<input v-model="form.image" type="url" maxlength="2048" placeholder="https://…" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-4 md:grid-cols-2">
             <label class="grid gap-2 text-sm font-bold text-ink">Role / designation<input v-model="form.designation" maxlength="500" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
             <label class="grid gap-2 text-sm font-bold text-ink">Location<input v-model="form.location" maxlength="500" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
           </div>
-          <label class="grid gap-2 text-sm font-bold text-ink">Biography<textarea v-model="form.description" rows="5" maxlength="20000" class="rounded-xl border border-line bg-background px-3 py-2 font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
+
+          <div class="grid gap-3">
+            <span class="text-sm font-bold text-ink">Profile image</span>
+            <div class="grid gap-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-start">
+              <div class="grid h-36 w-full place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted sm:w-40">
+                <img v-if="form.image" :src="form.image" alt="Writer profile preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" />
+                <i v-else class="fa-regular fa-user text-4xl" aria-hidden="true"></i>
+              </div>
+              <div class="grid gap-3">
+                <div class="flex rounded-xl border border-line bg-soft p-1" role="tablist" aria-label="Profile image source">
+                  <button
+                    v-for="tab in imageTabs"
+                    :id="`writer-image-tab-${tab.id}`"
+                    :key="tab.id"
+                    type="button"
+                    role="tab"
+                    :aria-selected="imageTab === tab.id"
+                    :aria-controls="`writer-image-panel-${tab.id}`"
+                    :tabindex="imageTab === tab.id ? 0 : -1"
+                    :disabled="imageUploading || saving"
+                    class="min-h-10 flex-1 rounded-lg px-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
+                    :class="imageTab === tab.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'"
+                    @click="selectImageTab(tab.id)"
+                    @keydown.left.prevent="selectImageTab(tab.id === 'file' ? 'url' : 'file', true)"
+                    @keydown.right.prevent="selectImageTab(tab.id === 'file' ? 'url' : 'file', true)"
+                  >{{ tab.label }}</button>
+                </div>
+
+                <div v-if="imageTab === 'file'" id="writer-image-panel-file" role="tabpanel" aria-labelledby="writer-image-tab-file" class="grid gap-2">
+                  <label class="grid gap-2 text-sm font-semibold text-ink2">File Upload<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-soft file:px-3 file:py-2 file:font-bold file:text-ink2" :disabled="imageUploading || saving" @change="profileImageChanged" /></label>
+                  <p class="text-xs font-normal text-muted">JPG, PNG, or WebP. The image is resized and compressed before upload.</p>
+                  <p v-if="imageUploading" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Compressing and uploading image…</p>
+                </div>
+                <div v-else id="writer-image-panel-url" role="tabpanel" aria-labelledby="writer-image-tab-url" class="grid gap-2">
+                  <label class="grid gap-2 text-sm font-semibold text-ink2">Profile image URL<input v-model="form.image" type="url" maxlength="2048" placeholder="https://…" class="min-h-11 w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" :disabled="imageUploading || saving" @input="imageUrlChanged" /></label>
+                  <p class="text-xs font-normal text-muted">Paste a public JPG, PNG, or WebP URL to use it as the profile image.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button v-if="form.image" type="button" class="min-h-9 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearProfileImage"><i class="fa-regular fa-trash-can mr-1" aria-hidden="true"></i>Remove image</button>
+                </div>
+                <p v-if="imageNotice" class="text-xs font-normal text-emerald-700" role="status">{{ imageNotice }}</p>
+                <p v-if="imageError" class="text-xs font-normal text-red-600" role="alert">{{ imageError }}</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid gap-2">
+            <span class="text-sm font-bold text-ink">Biography</span>
+            <VisualWeaverLiteEditor
+              ref="biographyEditor"
+              v-model="form.description"
+              :height="300"
+              placeholder="Write the writer’s biography…"
+              label="Writer biography rich-text editor"
+              @load-error="editorError = $event"
+            />
+            <p class="text-xs font-normal text-muted">Lite editor with compact basic formatting, lists, links, and text styling tools.</p>
+          </div>
+
           <label class="flex items-center gap-3 rounded-xl bg-soft px-4 py-3 text-sm font-semibold text-ink2"><input v-model="form.isVerified" type="checkbox" class="h-4 w-4 accent-[var(--color-brand)]" /> Verified writer</label>
           <p v-if="editorError" class="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{{ editorError }}</p>
-          <div class="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="min-h-11 rounded-xl border border-line px-4 text-sm font-bold text-ink hover:bg-soft" :disabled="saving" @click="closeEditor">Cancel</button><button type="submit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-accentink disabled:opacity-60"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : 'Save writer' }}</button></div>
+          <div class="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" class="min-h-11 rounded-xl border border-line px-4 text-sm font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="saving || imageUploading" @click="closeEditor">Cancel</button>
+            <button type="submit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-accentink disabled:opacity-60" :disabled="saving || imageUploading"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : 'Save writer' }}</button>
+          </div>
         </form>
       </section>
     </div>

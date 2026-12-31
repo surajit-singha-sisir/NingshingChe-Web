@@ -153,6 +153,8 @@ export const studioApi = {
   createWriter: (writer: StudioWriterInput) => request<StudioWriter>('POST', '/api/studio/writers', writer),
   updateWriter: (id: string, writer: StudioWriterInput) => request<StudioWriter>('PATCH', writerPath(id), writer),
   removeWriter: (id: string) => request<{ ok: true; id: string }>('DELETE', writerPath(id)),
+  uploadWriterImage: (input: ImgbbUploadInput) =>
+    request<ImgbbUploadResult>('POST', '/api/studio/writers/upload', input),
   translations: () => request<StudioTranslationPayload>('GET', '/api/studio/translations'),
   exportTranslations: () => request<StudioTranslationExport>('GET', '/api/studio/translations/export'),
   importTranslations: (csv: string) =>

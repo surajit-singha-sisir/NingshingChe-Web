@@ -34,7 +34,7 @@ function call(method, route, options = {}) {
     body: options.body,
     headers: options.headers || {},
     ip: `writer-test-${Math.random()}`,
-  }, env);
+  }, options.env || env);
 }
 
 function stub(reply) {
@@ -246,5 +246,37 @@ test('invalid writer input is rejected before a database write', async () => {
     });
     assert.equal(badImage.status, 400);
     assert.equal(writes, 0);
+  } finally { stubbed.restore(); }
+});
+
+test('authors can upload a writer profile image without blogs permission', async () => {
+  const authorSession = { ...session, user: { ...session.user, permissions: ['authors'] } };
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return authorSession;
+    if (url === 'https://api.imgbb.com/1/upload') {
+      assert.equal(init.method, 'POST');
+      return {
+        success: true,
+        data: {
+          url: 'https://i.ibb.co/test/writer.webp',
+          display_url: 'https://i.ibb.co/test/writer.webp',
+          delete_url: '',
+          size: 123,
+          time: 1760000000,
+          image: { filename: 'writer.webp', mime: 'image/webp' },
+        },
+      };
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  try {
+    const response = await call('POST', '/api/studio/writers/upload', {
+      headers: sessionHeaders,
+      env: { ...env, imgbbApiKey: 'test-imgbb-secret' },
+      body: { image: 'data:image/webp;base64,aW1hZ2U=', filename: 'writer.webp' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.url, 'https://i.ibb.co/test/writer.webp');
+    assert.equal(response.body.image_meta.filename, 'writer.webp');
   } finally { stubbed.restore(); }
 });

@@ -182,6 +182,13 @@ const routes: Route[] = [
     }),
   },
   {
+    method: 'POST',
+    pattern: /^\/api\/studio\/writers\/upload$/,
+    studioAuth: true,
+    permission: 'authors',
+    handler: async ({ env, req }) => ({ body: await uploadImgbbImage(env, req.body), cache: 0 }),
+  },
+  {
     method: 'GET',
     pattern: /^\/api\/studio\/writers\/([^/]+)$/,
     studioAuth: true,
