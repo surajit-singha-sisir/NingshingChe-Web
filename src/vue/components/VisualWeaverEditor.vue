@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { currentTheme } from '../theme';
 import type VisualWeaver from 'visual-weaver';
 import type { VisualWeaverOptions } from 'visual-weaver';
 import 'visual-weaver/style.css';
@@ -29,6 +30,11 @@ const container = ref<HTMLElement | null>(null);
 const loadError = ref('');
 let editor: VisualWeaver | null = null;
 let disposed = false;
+let themeObserver: MutationObserver | null = null;
+
+function syncTheme(): void {
+  editor?.setOptions({ theme: currentTheme() });
+}
 
 onMounted(async () => {
   try {
@@ -40,7 +46,7 @@ onMounted(async () => {
       height: props.height,
       placeholder: props.placeholder,
       mode: 'both',
-      theme: 'light',
+      theme: currentTheme(),
       value: props.modelValue,
       readonly: props.disabled,
       disabledTools: props.onImageUpload ? [] : ['image'],
@@ -54,6 +60,12 @@ onMounted(async () => {
       options.onImageUpload = (file) => props.onImageUpload!(file);
     }
     editor = new VisualWeaverConstructor(container.value, options);
+    syncTheme();
+    themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : 'The rich-text editor could not be loaded.';
     loadError.value = message;
@@ -68,6 +80,8 @@ watch(() => props.disabled, (value) => editor?.setReadonly(value));
 
 onBeforeUnmount(() => {
   disposed = true;
+  themeObserver?.disconnect();
+  themeObserver = null;
   editor?.destroy();
   editor = null;
 });
@@ -100,6 +114,7 @@ defineExpose({
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  background: var(--background);
+  background: var(--surface);
+  color: var(--ink);
 }
 </style>
