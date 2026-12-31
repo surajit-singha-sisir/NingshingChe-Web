@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import SiteFooter from './vue/components/SiteFooter.vue';
 import SiteHeader from './vue/components/SiteHeader.vue';
 import PortalDrawer from './vue/components/PortalDrawer.vue';
@@ -10,6 +11,8 @@ import { initializeReaderSettings } from './vue/composables/useReaderSettings';
 import { initializeReaderLibrary } from './vue/composables/useReaderLibrary';
 
 const drawerOpen = ref(false);
+const route = useRoute();
+const isStudio = computed(() => route.meta.dashboard === true);
 onMounted(() => {
   initializeTheme();
   initializeReaderSettings();
@@ -19,16 +22,16 @@ onMounted(() => {
 
 <template>
   <a class="fixed left-4 top-[-5rem] z-[400] rounded-lg bg-brand px-4 py-2 font-semibold text-accentink shadow-lift transition focus:top-4" href="#main">মূল বিভাগে যান</a>
-  <SiteHeader @open-menu="drawerOpen = true" />
-  <main id="main" class="min-h-[60vh] flex-1 pb-20 outline-none md:pb-0">
+  <SiteHeader v-if="!isStudio" @open-menu="drawerOpen = true" />
+  <main id="main" :class="isStudio ? 'min-h-screen flex-1 outline-none' : 'min-h-[60vh] flex-1 pb-20 outline-none md:pb-0'">
     <router-view v-slot="{ Component, route }">
       <transition name="page" mode="out-in">
-        <component :is="Component" :key="route.path.startsWith('/admin') ? route.name : route.fullPath" />
+        <component :is="Component" :key="route.path.startsWith('/admin') || route.meta.dashboard ? route.name : route.fullPath" />
       </transition>
     </router-view>
   </main>
-  <div class="pb-16 md:pb-0"><SiteFooter /></div>
-  <MiniPlayer />
-  <ReaderBottomNav @open-menu="drawerOpen = true" />
-  <PortalDrawer :open="drawerOpen" @close="drawerOpen = false" />
+  <div v-if="!isStudio" class="pb-16 md:pb-0"><SiteFooter /></div>
+  <MiniPlayer v-if="!isStudio" />
+  <ReaderBottomNav v-if="!isStudio" @open-menu="drawerOpen = true" />
+  <PortalDrawer v-if="!isStudio" :open="drawerOpen" @close="drawerOpen = false" />
 </template>
