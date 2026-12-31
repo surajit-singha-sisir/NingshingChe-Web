@@ -13,7 +13,6 @@
     "predev": "node scripts/copy-pdfjs-assets.mjs",
     "test:metadata": "node scripts/check-social-meta.mjs",
     "test:dashboard": "node --test tests/",
-    "check:schema": "node scripts/check-database-maps.mjs",
     "test:api": "tsc -p tsconfig.server.json && node --test tests/api.test.mjs",
     "build:client": "vite build",
     "build:server": "SSR_BUILD=1 vite build",
