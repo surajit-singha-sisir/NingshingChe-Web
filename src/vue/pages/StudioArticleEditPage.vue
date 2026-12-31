@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StudioShell from '../components/dashboard/StudioShell.vue';
 import VisualWeaverEditor from '../components/VisualWeaverEditor.vue';
-import TagInput from '../components/TagInput.vue';
+import ToggleButton from '../components/ToggleButton.vue';
+import Combobox from '../components/Combobox.vue';
 import { useMeta } from '../composables/useMeta';
 import { useImgbbUploader } from '../composables/useImgbbUploader';
 import { hasStudioSession, studioApi } from '../studio-api';
 import { ApiError } from '../api';
 import { absoluteUrl } from '../../meta';
+import { todayDateInput } from '../../utils';
 import { sanitizeHtml } from '../../sanitize';
 import type {
   StudioArticle,
@@ -36,6 +38,9 @@ const inlineMedia = ref<StudioInlineMedia[]>([]);
 const slugTouched = ref(false);
 const lastUploadedThumbnail = ref('');
 const uploader = useImgbbUploader();
+// Nested refs are not automatically unwrapped in Vue templates. Expose a
+// top-level boolean so Save and progress indicators reflect the actual state.
+const imageUploading = computed(() => uploader.uploading.value);
 
 const form = reactive({
   title: '',
@@ -55,6 +60,52 @@ const form = reactive({
   special: false,
 });
 
+const statusOptions = [
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Publish', label: 'Publish' },
+];
+const thumbnailTabs = [
+  { id: 'file' as const, label: 'File Upload' },
+  { id: 'url' as const, label: 'Upload by URL' },
+];
+const thumbnailTab = ref<'file' | 'url'>('file');
+const uploadContext = ref<'thumbnail' | 'inline' | null>(null);
+
+function selectThumbnailTab(id: 'file' | 'url', focus = false): void {
+  thumbnailTab.value = id;
+  if (focus && typeof document !== 'undefined') {
+    void nextTick(() => document.getElementById(`thumbnail-tab-${id}`)?.focus());
+  }
+}
+
+const categoryOptions = computed(() => {
+  const items = [
+    { value: '', label: 'Uncategorized' },
+    ...options.value.categories.map((category) => ({ value: category.id, label: category.title })),
+  ];
+  if (form.categoryId && !items.some((item) => item.value === form.categoryId)) {
+    items.push({ value: form.categoryId, label: article.value?.category || form.categoryId });
+  }
+  return items;
+});
+
+const authorOptions = computed(() => {
+  const items = [
+    { value: '', label: 'Unassigned', image: '' },
+    ...options.value.authors.map((author) => ({ value: author.id, label: author.title, image: author.image })),
+  ];
+  if (form.authorId && !items.some((item) => item.value === form.authorId)) {
+    items.push({ value: form.authorId, label: article.value?.author || form.authorId, image: article.value?.authorImage || '' });
+  }
+  return items;
+});
+
+const tagOptions = computed(() => tagSuggestions.value.map((item) => ({
+  value: item.tag,
+  label: item.tag,
+  count: item.count,
+})));
+
 useMeta(() => ({
   title: isNew.value ? 'New article' : article.value ? `Edit ${article.value.title}` : 'Edit article',
   path: isNew.value ? '/studio/articles/new' : `/studio/articles/${articleId.value}/edit`,
@@ -70,7 +121,7 @@ function messageOf(cause: unknown): string {
 function resetForm(): void {
   article.value = null;
   Object.assign(form, {
-    title: '', subtitle: '', categoryId: '', authorId: '', publishedDate: '', status: 'Draft', slug: '',
+    title: '', subtitle: '', categoryId: '', authorId: '', publishedDate: isNew.value ? todayDateInput() : '', status: 'Draft', slug: '',
     image: '', imgbbDeleteUrl: '', imageMeta: {}, seoDescription: '', content: '',
     featured: false, slider: false, special: false,
   });
@@ -79,6 +130,7 @@ function resetForm(): void {
   slugTouched.value = false;
   lastUploadedThumbnail.value = '';
   editorError.value = '';
+  thumbnailTab.value = 'file';
 }
 
 function fillForm(value: StudioArticle): void {
@@ -87,7 +139,7 @@ function fillForm(value: StudioArticle): void {
   form.subtitle = value.subtitle;
   form.categoryId = value.categoryId || '';
   form.authorId = value.authorId || '';
-  form.publishedDate = value.publishedDate;
+  form.publishedDate = value.publishedDate || todayDateInput();
   form.status = value.status;
   form.slug = value.slug;
   form.image = value.image;
@@ -218,6 +270,8 @@ async function thumbnailChanged(event: Event): Promise<void> {
   if (!file) return;
   error.value = '';
   notice.value = '';
+  if (uploader.uploading.value) return;
+  uploadContext.value = 'thumbnail';
   try {
     const result = await uploader.upload(file);
     form.image = result.url;
@@ -230,6 +284,7 @@ async function thumbnailChanged(event: Event): Promise<void> {
     else error.value = messageOf(cause);
   } finally {
     input.value = '';
+    if (uploadContext.value === 'thumbnail') uploadContext.value = null;
   }
 }
 
@@ -248,6 +303,9 @@ function removeThumbnail(): void {
 }
 
 async function uploadInlineImage(file: File): Promise<string> {
+  if (uploader.uploading.value) throw new Error('Wait for the current image upload to finish.');
+  uploadContext.value = 'inline';
+  uploader.clearError();
   try {
     const result = await uploader.upload(file);
     const media: StudioInlineMedia = {
@@ -269,6 +327,8 @@ async function uploadInlineImage(file: File): Promise<string> {
     if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
     else error.value = messageOf(cause);
     throw cause;
+  } finally {
+    if (uploadContext.value === 'inline') uploadContext.value = null;
   }
 }
 
@@ -276,13 +336,6 @@ function publicUrl(): string {
   const value = article.value;
   if (isNew.value || !value?.path || value.status.trim().toLowerCase() !== 'publish') return '';
   return absoluteUrl(value.path);
-}
-
-function hasCategory(id: string): boolean {
-  return options.value.categories.some((category) => category.id === id);
-}
-function hasAuthor(id: string): boolean {
-  return options.value.authors.some((author) => author.id === id);
 }
 
 watch(() => route.fullPath, () => { if (typeof window !== 'undefined') void load(); });
@@ -324,9 +377,7 @@ onMounted(load);
                 <span>Content</span>
                 <VisualWeaverEditor v-model="form.content" :on-image-upload="uploadInlineImage" @load-error="editorError = $event" />
                 <p v-if="editorError" class="text-xs font-normal text-red-600" role="alert">{{ editorError }}</p>
-                <p v-if="uploader.uploading" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Compressing and uploading image…</p>
-                <p v-if="uploader.error" class="text-xs font-normal text-red-600" role="alert">{{ uploader.error }}</p>
-                <span class="text-xs font-normal text-muted">Use the toolbar for rich text. Images are compressed before upload; public HTML is sanitized when rendered.</span>
+                <p v-if="uploadContext === 'inline' && imageUploading" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Compressing and uploading image…</p>
               </div>
             </div>
           </section>
@@ -340,14 +391,39 @@ onMounted(load);
                   <i v-else class="fa-regular fa-image text-3xl" aria-hidden="true"></i>
                 </div>
                 <div class="grid gap-3">
-                  <label class="grid gap-2 text-sm font-semibold text-ink2">Upload thumbnail<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-soft file:px-3 file:py-2 file:font-bold file:text-ink2" :disabled="uploader.uploading" @change="thumbnailChanged" /></label>
-                  <p class="text-xs font-normal text-muted">JPG, PNG, or WebP. The image is resized and compressed before upload.</p>
+                  <div class="flex rounded-xl border border-line bg-soft p-1" role="tablist" aria-label="Thumbnail source">
+                    <button
+                      v-for="tab in thumbnailTabs"
+                      :id="`thumbnail-tab-${tab.id}`"
+                      :key="tab.id"
+                      type="button"
+                      role="tab"
+                      :aria-selected="thumbnailTab === tab.id"
+                      :aria-controls="`thumbnail-panel-${tab.id}`"
+                      :tabindex="thumbnailTab === tab.id ? 0 : -1"
+                      :disabled="imageUploading"
+                      class="min-h-9 flex-1 rounded-lg px-2 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-brand disabled:cursor-not-allowed disabled:opacity-60"
+                      :class="thumbnailTab === tab.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'"
+                      @click="selectThumbnailTab(tab.id)"
+                      @keydown.left.prevent="selectThumbnailTab(tab.id === 'file' ? 'url' : 'file', true)"
+                      @keydown.right.prevent="selectThumbnailTab(tab.id === 'file' ? 'url' : 'file', true)"
+                    >{{ tab.label }}</button>
+                  </div>
+
+                  <div v-if="thumbnailTab === 'file'" id="thumbnail-panel-file" role="tabpanel" aria-labelledby="thumbnail-tab-file" class="grid gap-2">
+                    <label class="grid gap-2 text-sm font-semibold text-ink2">File Upload<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-soft file:px-3 file:py-2 file:font-bold file:text-ink2" :disabled="imageUploading" @change="thumbnailChanged" /></label>
+                    <p class="text-xs font-normal text-muted">JPG, PNG, or WebP. The image is resized and compressed before upload.</p>
+                    <p v-if="uploadContext === 'thumbnail' && imageUploading" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Compressing and uploading image…</p>
+                  </div>
+                  <div v-else id="thumbnail-panel-url" role="tabpanel" aria-labelledby="thumbnail-tab-url" class="grid gap-2">
+                    <label class="grid gap-2 text-sm font-semibold text-ink2">Image URL<input v-model="form.image" type="url" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="https://…" :disabled="imageUploading" @input="thumbnailUrlInput" /></label>
+                    <p class="text-xs font-normal text-muted">Paste a public JPG, PNG, or WebP URL to use it as the thumbnail.</p>
+                  </div>
                   <div class="flex flex-wrap gap-2">
-                    <button v-if="form.image" type="button" class="min-h-9 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 transition hover:bg-red-50" :disabled="uploader.uploading" @click="removeThumbnail">Remove thumbnail</button>
+                    <button v-if="form.image" type="button" class="min-h-9 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 transition hover:bg-red-50" :disabled="imageUploading" @click="removeThumbnail">Remove thumbnail</button>
                   </div>
                 </div>
               </div>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Thumbnail URL<input v-model="form.image" type="url" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="https://…" @input="thumbnailUrlInput" /><span class="text-xs font-normal text-muted">The ImgBB delete URL and metadata are retained when you upload and save.</span></label>
               <label class="grid gap-2 text-sm font-semibold text-ink2">SEO description<textarea v-model="form.seoDescription" rows="3" maxlength="500" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"></textarea></label>
             </div>
           </section>
@@ -357,12 +433,25 @@ onMounted(load);
           <section class="rounded-2xl border border-line bg-surface p-5 shadow-card">
             <h3 class="text-lg font-bold text-ink">Publishing</h3>
             <div class="mt-5 grid gap-4">
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Status<select v-model="form.status" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"><option value="Draft">Draft</option><option value="Publish">Publish</option><option v-if="form.status !== 'Draft' && form.status !== 'Publish'" :value="form.status">{{ form.status }}</option></select></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /><span class="text-xs font-normal text-muted">Leave blank for a draft; publishing assigns a date if needed.</span></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Category<select v-model="form.categoryId" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"><option value="">Uncategorized</option><option v-for="category in options.categories" :key="category.id" :value="category.id">{{ category.title }}</option><option v-if="form.categoryId && !hasCategory(form.categoryId)" :value="form.categoryId">{{ article?.category || form.categoryId }}</option></select></label>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Author<select v-model="form.authorId" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"><option value="">Unassigned</option><option v-for="author in options.authors" :key="author.id" :value="author.id">{{ author.title }}</option><option v-if="form.authorId && !hasAuthor(form.authorId)" :value="form.authorId">{{ article?.author || form.authorId }}</option></select></label>
+              <div class="grid gap-2 text-sm font-semibold text-ink2">
+                <span>Status</span>
+                <ToggleButton v-model="form.status" :options="statusOptions" aria-label="Article status" :disabled="saving || imageUploading" />
+              </div>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /><span class="text-xs font-normal text-muted">Defaults to today. You can change it before publishing.</span></label>
+              <div class="grid gap-2 text-sm font-semibold text-ink2">
+                <label for="article-category">Category</label>
+                <Combobox id="article-category" v-model="form.categoryId" :options="categoryOptions" placeholder="Search categories…" aria-label="Category" />
+              </div>
+              <div class="grid gap-2 text-sm font-semibold text-ink2">
+                <label for="article-author">Author</label>
+                <Combobox id="article-author" v-model="form.authorId" :options="authorOptions" placeholder="Search authors…" aria-label="Author" />
+              </div>
               <label class="grid gap-2 text-sm font-semibold text-ink2">URL slug<div class="flex gap-2"><input v-model="form.slug" type="text" class="min-w-0 flex-1 rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="Generated from title" @input="markSlugTouched" /><button type="button" class="min-h-11 rounded-xl border border-line px-3 text-xs font-bold text-brand transition hover:bg-soft" @click="generateSlug">Generate</button></div><span class="text-xs font-normal text-muted">Leave blank when creating to generate it automatically.</span></label>
-              <div class="grid gap-2 text-sm font-semibold text-ink2"><span>Tags</span><TagInput v-model="tags" :suggestions="tagSuggestions" /></div>
+              <div class="grid gap-2 text-sm font-semibold text-ink2">
+                <label for="article-tags">Tags</label>
+                <Combobox id="article-tags" v-model="tags" :options="tagOptions" multiple allow-custom placeholder="Search or add tags…" aria-label="Article tags" />
+                <span class="text-xs font-normal text-muted">Choose a published tag or type a new one and press Enter.</span>
+              </div>
             </div>
           </section>
 
@@ -378,7 +467,7 @@ onMounted(load);
           <a v-if="publicUrl()" :href="publicUrl()" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand">View public article<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
 
           <div class="flex flex-col gap-2 sm:flex-row lg:flex-col">
-            <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving || uploader.uploading"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : isNew ? 'Create article' : 'Save changes' }}</button>
+            <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving || imageUploading"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : isNew ? 'Create article' : 'Save changes' }}</button>
             <router-link to="/studio/articles" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:bg-soft">Cancel</router-link>
           </div>
         </aside>
