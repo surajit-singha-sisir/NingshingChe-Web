@@ -415,6 +415,117 @@ test('category creation rejects a duplicate slug without inserting', async () =>
   } finally { stubbed.restore(); }
 });
 
+test('category listing requires authentication and the categories permission', async () => {
+  const anonymous = stub({});
+  try {
+    const response = await call('GET', '/api/studio/categories');
+    assert.equal(response.status, 401);
+    assert.equal(anonymous.calls.length, 0);
+  } finally { anonymous.restore(); }
+
+  const denied = stub({ ...validSession, user: { ...validSession.user, permissions: ['blogs'] } });
+  try {
+    const response = await call('GET', '/api/studio/categories', { headers: sessionHeaders });
+    assert.equal(response.status, 403);
+    assert.equal(denied.calls.length, 1, 'a forbidden category list must not query categories');
+  } finally { denied.restore(); }
+});
+
+test('category listing returns every editable field through the protected session', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
+  const row = {
+    id: 'category-1', title: 'News', slug: 'news', sub_title: 'Latest stories',
+    icon_name: 'newspaper', thumbnail: 'https://images.example.test/news-category.jpg',
+  };
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (url.includes('/rest/v1/categories')) {
+      const offset = Number(new URL(url).searchParams.get('offset') || 0);
+      return offset === 0 ? [row] : [];
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  try {
+    const response = await call('GET', '/api/studio/categories', { headers: sessionHeaders });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.total, 1);
+    assert.deepEqual(response.body.items, [{
+      id: 'category-1', title: 'News', slug: 'news', subTitle: 'Latest stories',
+      iconName: 'newspaper', thumbnail: 'https://images.example.test/news-category.jpg',
+    }]);
+    const read = stubbed.calls.find((entry) => entry.url.includes('/rest/v1/categories'));
+    const url = new URL(read.url);
+    assert.equal(url.searchParams.get('select'), 'id,title,slug,sub_title,icon_name,thumbnail');
+    assert.equal(url.searchParams.get('order'), 'title.asc,id.asc');
+    assert.equal(read.init.headers['x-dashboard-session'], 'retained-session-token');
+  } finally { stubbed.restore(); }
+});
+
+test('category updates allow every editable field but no attacker-controlled columns', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
+  let patchedPayload;
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (url.includes('/rest/v1/categories') && (!init.method || init.method === 'GET')) return [];
+    if (init.method === 'PATCH' && url.includes('/rest/v1/categories')) {
+      patchedPayload = JSON.parse(init.body);
+      return [{
+        id: 'category-1', title: 'News', slug: 'news', sub_title: '', icon_name: 'layer-group',
+        thumbnail: '', ...patchedPayload,
+      }];
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  try {
+    const response = await call('PATCH', '/api/studio/categories/category-1', {
+      headers: sessionHeaders,
+      body: {
+        id: 'attacker-controlled', title: '  Updated   category  ', slug: 'Updated Category',
+        sub_title: '  Updated subtitle  ', icon_name: 'newspaper',
+        thumbnail: 'https://images.example.test/updated.jpg', unknown: 'discard me',
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(patchedPayload, {
+      title: 'Updated category', slug: 'updated-category', sub_title: 'Updated subtitle',
+      icon_name: 'newspaper', thumbnail: 'https://images.example.test/updated.jpg',
+    });
+    assert.equal(response.body.title, 'Updated category');
+    assert.equal(response.body.slug, 'updated-category');
+    assert.equal(response.body.subTitle, 'Updated subtitle');
+    assert.equal(response.body.iconName, 'newspaper');
+    const duplicateCheck = stubbed.calls.find((entry) => entry.url.includes('/rest/v1/categories') && entry.init.method !== 'PATCH');
+    assert.equal(new URL(duplicateCheck.url).searchParams.get('id'), 'neq.category-1');
+    assert.equal(stubbed.calls.some((entry) => entry.url.includes('/rest/v1/blogs')), false, 'article snapshots stay in the database trigger');
+  } finally { stubbed.restore(); }
+});
+
+test('category updates reject a duplicate slug without patching', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (url.includes('/rest/v1/categories')) return [{ id: 'category-other' }];
+    return [];
+  });
+  try {
+    const response = await call('PATCH', '/api/studio/categories/category-1', {
+      headers: sessionHeaders, body: { slug: 'existing-category' },
+    });
+    assert.equal(response.status, 409);
+    assert.equal(response.body.error.code, 'category_exists');
+    assert.equal(stubbed.calls.some((entry) => entry.init.method === 'PATCH'), false);
+  } finally { stubbed.restore(); }
+});
+
+test('category management does not expose a delete route', async () => {
+  const stubbed = stub({});
+  try {
+    const response = await call('DELETE', '/api/studio/categories/category-1', { headers: sessionHeaders });
+    assert.equal(response.status, 404);
+    assert.equal(stubbed.calls.length, 0);
+  } finally { stubbed.restore(); }
+});
+
 test('category thumbnail updates are allow-listed and require the categories permission', async () => {
   const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
   let patchedPayload;
@@ -429,7 +540,7 @@ test('category thumbnail updates are allow-listed and require the categories per
   try {
     const response = await call('PATCH', '/api/studio/categories/category-1', {
       headers: sessionHeaders,
-      body: { thumbnail: 'https://images.example.test/news-category.jpg', title: 'discard me' },
+      body: { thumbnail: 'https://images.example.test/news-category.jpg', unknown: 'discard me' },
     });
     assert.equal(response.status, 200);
     assert.deepEqual(patchedPayload, { thumbnail: 'https://images.example.test/news-category.jpg' });

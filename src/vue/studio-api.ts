@@ -5,8 +5,14 @@ import type {
   StudioArticleList,
   StudioArticleOptions,
   StudioArticleUpdate,
+  StudioBook,
+  StudioBookInput,
+  StudioBookList,
+  StudioBookUpdate,
   StudioCategory,
   StudioCategoryInput,
+  StudioCategoryList,
+  StudioCategoryUpdate,
   StudioTagList,
   StudioWriter,
   StudioWriterInput,
@@ -107,6 +113,7 @@ async function request<T>(method: StudioMethod, path: string, body?: unknown): P
 
 const articlePath = (id: string): string => `/api/studio/articles/${encodeURIComponent(id)}`;
 const writerPath = (id: string): string => `/api/studio/writers/${encodeURIComponent(id)}`;
+const bookPath = (id: string): string => `/api/studio/books/${encodeURIComponent(id)}`;
 
 const databaseFields: Record<keyof StudioArticleUpdate, string> = {
   title: 'title',
@@ -141,6 +148,16 @@ function updatePayload(update: StudioArticleUpdate): Record<string, unknown> {
   return payload;
 }
 
+function categoryPayload(category: StudioCategoryUpdate): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  if (category.title !== undefined) payload.title = category.title;
+  if (category.slug !== undefined) payload.slug = category.slug;
+  if (category.subTitle !== undefined) payload.sub_title = category.subTitle;
+  if (category.iconName !== undefined) payload.icon_name = category.iconName;
+  if (category.thumbnail !== undefined) payload.thumbnail = category.thumbnail;
+  return payload;
+}
+
 export const studioApi = {
   list: () => request<StudioArticleList>('GET', '/api/studio/articles'),
   create: (article: StudioArticleUpdate) => request<StudioArticle>('POST', '/api/studio/articles', updatePayload(article)),
@@ -155,17 +172,19 @@ export const studioApi = {
   createWriter: (writer: StudioWriterInput) => request<StudioWriter>('POST', '/api/studio/writers', writer),
   updateWriter: (id: string, writer: StudioWriterInput) => request<StudioWriter>('PATCH', writerPath(id), writer),
   removeWriter: (id: string) => request<{ ok: true; id: string }>('DELETE', writerPath(id)),
+  books: () => request<StudioBookList>('GET', '/api/studio/books'),
+  getBook: (id: string) => request<StudioBook>('GET', bookPath(id)),
+  createBook: (book: StudioBookInput) => request<StudioBook>('POST', '/api/studio/books', book),
+  updateBook: (id: string, book: StudioBookUpdate) =>
+    request<StudioBook>('PATCH', bookPath(id), book),
+  removeBook: (id: string) => request<{ ok: true; id: string; storageDeleted: boolean | null }>('DELETE', bookPath(id)),
   uploadWriterImage: (input: ImgbbUploadInput) =>
     request<ImgbbUploadResult>('POST', '/api/studio/writers/upload', input),
-  createCategory: (category: StudioCategoryInput) => request<StudioCategory>('POST', '/api/studio/categories', {
-    title: category.title,
-    slug: category.slug,
-    sub_title: category.subTitle,
-    icon_name: category.iconName,
-    thumbnail: category.thumbnail,
-  }),
-  updateCategory: (id: string, update: { thumbnail: string }) =>
-    request<StudioCategory>('PATCH', `/api/studio/categories/${encodeURIComponent(id)}`, { thumbnail: update.thumbnail }),
+  categories: () => request<StudioCategoryList>('GET', '/api/studio/categories'),
+  createCategory: (category: StudioCategoryInput) =>
+    request<StudioCategory>('POST', '/api/studio/categories', categoryPayload(category)),
+  updateCategory: (id: string, update: StudioCategoryUpdate) =>
+    request<StudioCategory>('PATCH', `/api/studio/categories/${encodeURIComponent(id)}`, categoryPayload(update)),
   translations: () => request<StudioTranslationPayload>('GET', '/api/studio/translations'),
   exportTranslations: () => request<StudioTranslationExport>('GET', '/api/studio/translations/export'),
   importTranslations: (csv: string) =>

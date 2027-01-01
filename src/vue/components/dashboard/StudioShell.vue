@@ -20,6 +20,8 @@ function selectSection(id: string): void {
   sidebarOpen.value = false;
   if (id === 'overview') void router.push('/studio');
   else if (id === 'articles') void router.push('/studio/articles');
+  else if (id === 'categories') void router.push('/studio/categories');
+  else if (id === 'books') void router.push('/studio/books');
   else if (id === 'writers') void router.push('/studio/writers');
   else if (id === 'translation') void router.push('/studio/translation');
   else void router.push({ path: '/studio', query: { section: id } });

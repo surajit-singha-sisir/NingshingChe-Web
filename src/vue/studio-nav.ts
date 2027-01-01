@@ -6,6 +6,7 @@ export const studioNavGroups: DashboardNavGroup[] = [
     label: 'Content',
     items: [
       { id: 'articles', label: 'Articles', icon: 'fa-newspaper' },
+      { id: 'categories', label: 'Categories', icon: 'fa-layer-group' },
       { id: 'writers', label: 'Writers', icon: 'fa-users' },
       { id: 'submissions', label: 'Submissions', icon: 'fa-inbox' },
       { id: 'comments', label: 'Comments', icon: 'fa-comments' },

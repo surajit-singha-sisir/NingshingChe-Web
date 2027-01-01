@@ -190,13 +190,23 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     assert.ok(publicDoc.includes(`property="${key}"`) || publicDoc.includes(`name="${key}"`), `missing ${key}`);
   }
 
-  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/articles/new', '/studio/articles/article-1/edit']) {
+  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/categories', '/studio/books', '/studio/articles/new', '/studio/articles/article-1/edit']) {
     const { result, doc } = await renderPage(route);
     assert.equal(result.statusCode, 200, `${route} should render`);
     assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
     assert.match(doc, /<meta name="robots" content="noindex, nofollow">/);
     if (route === '/studio/articles/new') {
       assert.ok(doc.includes('New article'), 'the new-article editor must not render the 404 page');
+      assert.doesNotMatch(doc, /পাতাটি পাওয়া যায়নি|The requested article could not be loaded/);
+    }
+    if (route === '/studio/categories') {
+      assert.ok(doc.includes('Categories'), 'the category manager must render instead of the 404 page');
+      assert.ok(doc.includes('New category'), 'the category manager includes its create action');
+      assert.doesNotMatch(doc, /পাতাটি পাওয়া যায়নি|The requested article could not be loaded/);
+    }
+    if (route === '/studio/books') {
+      assert.ok(doc.includes('Books'), 'the Books manager must render instead of the 404 page');
+      assert.ok(doc.includes('New book'), 'the Books manager includes its create action');
       assert.doesNotMatch(doc, /পাতাটি পাওয়া যায়নি|The requested article could not be loaded/);
     }
   }

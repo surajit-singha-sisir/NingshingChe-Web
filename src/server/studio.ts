@@ -297,6 +297,50 @@ export interface StudioCategory {
   thumbnail: string;
 }
 
+interface StudioCategoryRow {
+  id: string;
+  title: string | null;
+  slug: string | null;
+  sub_title?: string | null;
+  icon_name?: string | null;
+  thumbnail?: string | null;
+}
+
+const STUDIO_CATEGORY_COLUMNS = 'id,title,slug,sub_title,icon_name,thumbnail';
+
+function toStudioCategory(row: StudioCategoryRow): StudioCategory {
+  return {
+    id: row.id,
+    title: nfc(row.title),
+    slug: nfc(row.slug),
+    subTitle: nfc(row.sub_title),
+    iconName: nfc(row.icon_name) || 'layer-group',
+    thumbnail: row.thumbnail || '',
+  };
+}
+
+/** Read every category page; the management table must not be capped at 50 rows. */
+export async function listStudioCategories(db: Db, session: StudioSession): Promise<StudioCategory[]> {
+  const rows: StudioCategoryRow[] = [];
+  const pageSize = 200;
+  let offset = 0;
+  while (true) {
+    const result = await db.select<StudioCategoryRow>('categories', {
+      select: STUDIO_CATEGORY_COLUMNS,
+      order: 'title.asc,id.asc',
+      limit: pageSize,
+      offset,
+      count: true,
+      session: session.sid,
+    });
+    if (!result.rows.length) break;
+    rows.push(...result.rows);
+    offset += result.rows.length;
+    if (result.total !== null && rows.length >= result.total) break;
+  }
+  return rows.map(toStudioCategory);
+}
+
 export interface StudioArticleOptions {
   categories: { id: string; title: string; slug: string; thumbnail: string }[];
   authors: { id: string; title: string; image: string }[];
@@ -445,7 +489,11 @@ export async function createStudioCategory(
   };
 }
 
-/** Update only the category cover; article category denormalized fields stay untouched. */
+/**
+ * Update only the allow-listed category fields. The database trigger keeps
+ * linked article category snapshots in sync when title or slug changes; this
+ * endpoint deliberately has no delete operation or article-delete handling.
+ */
 export async function updateStudioCategory(
   db: Db,
   value: string,
@@ -457,20 +505,63 @@ export async function updateStudioCategory(
     throw badRequest('Send the category changes as an object.');
   }
   const input = body as Record<string, unknown>;
-  if (!Object.prototype.hasOwnProperty.call(input, 'thumbnail')) {
-    throw badRequest('No category changes were supplied.');
+  const has = (field: string): boolean => Object.prototype.hasOwnProperty.call(input, field);
+  const values: Record<string, unknown> = {};
+
+  if (has('title')) {
+    const title = categoryText(input.title, 'title', 120);
+    if (!title) throw badRequest('Category title cannot be empty.');
+    values.title = title;
   }
-  const thumbnail = categoryThumbnail(input.thumbnail);
-  const updated = await db.patch('categories', { id: `eq.${id}` }, { thumbnail }, session.sid, true);
+  if (has('slug')) {
+    const suppliedSlug = categoryText(input.slug, 'slug', 180);
+    const slug = slugifyCategory(suppliedSlug);
+    if (!slug) throw badRequest('Category slug cannot be empty.');
+    values.slug = slug;
+  }
+  if (has('sub_title')) values.sub_title = categoryText(input.sub_title, 'sub_title', 500);
+  if (has('icon_name')) {
+    const iconName = categoryText(input.icon_name, 'icon_name', 80) || 'layer-group';
+    if (!/^[a-z0-9-]+$/i.test(iconName)) throw badRequest('icon_name must be a Font Awesome icon name.');
+    values.icon_name = iconName;
+  }
+  if (has('thumbnail')) values.thumbnail = categoryThumbnail(input.thumbnail);
+  if (!Object.keys(values).length) throw badRequest('No category changes were supplied.');
+
+  if (typeof values.slug === 'string') {
+    const existing = await db.select<{ id: string }>('categories', {
+      select: 'id',
+      filters: { slug: `eq.${values.slug}`, id: `neq.${id}` },
+      limit: 1,
+      session: session.sid,
+    });
+    if (existing.rows.length) {
+      throw new ApiError(409, 'category_exists', 'That category slug is already in use.');
+    }
+  }
+
+  let updated: Record<string, unknown>[];
+  try {
+    updated = await db.patch('categories', { id: `eq.${id}` }, values, session.sid, true);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 409 && cause.code === '23505') {
+      throw new ApiError(409, 'category_exists', 'That category slug is already in use.');
+    }
+    throw cause;
+  }
   const row = updated[0];
   if (!row || typeof row.id !== 'string') throw notFound('Category not found.');
   return {
     id: row.id,
-    title: typeof row.title === 'string' ? nfc(row.title) : '',
-    slug: typeof row.slug === 'string' ? nfc(row.slug) : '',
-    subTitle: typeof row.sub_title === 'string' ? nfc(row.sub_title) : '',
-    iconName: typeof row.icon_name === 'string' ? nfc(row.icon_name) || 'layer-group' : 'layer-group',
-    thumbnail: typeof row.thumbnail === 'string' ? row.thumbnail : thumbnail,
+    title: typeof row.title === 'string' ? nfc(row.title) : typeof values.title === 'string' ? values.title : '',
+    slug: typeof row.slug === 'string' ? nfc(row.slug) : typeof values.slug === 'string' ? values.slug : '',
+    subTitle: typeof row.sub_title === 'string' ? nfc(row.sub_title) : typeof values.sub_title === 'string' ? values.sub_title : '',
+    iconName: typeof row.icon_name === 'string'
+      ? nfc(row.icon_name) || 'layer-group'
+      : typeof values.icon_name === 'string' ? values.icon_name : 'layer-group',
+    thumbnail: typeof row.thumbnail === 'string'
+      ? row.thumbnail
+      : typeof values.thumbnail === 'string' ? values.thumbnail : '',
   };
 }
 

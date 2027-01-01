@@ -80,18 +80,57 @@ export interface StudioArticleList { items: StudioArticle[]; total: number }
 export interface StudioTagList { items: { tag: string; count: number }[]; total: number }
 export interface StudioCategoryOption { id: string; title: string; slug: string; thumbnail: string }
 export interface StudioCategory extends StudioCategoryOption { subTitle: string; iconName: string }
-export interface StudioCategoryInput {
-  title: string;
+export interface StudioCategoryList { items: StudioCategory[]; total: number }
+export interface StudioCategoryUpdate {
+  title?: string;
   slug?: string;
   subTitle?: string;
   iconName?: string;
   thumbnail?: string;
 }
+export interface StudioCategoryInput extends StudioCategoryUpdate { title: string }
 export interface StudioArticleOptions {
   categories: StudioCategoryOption[];
   authors: { id: string; title: string; image: string }[];
   canManageCategories?: boolean;
 }
+
+export type StudioBookFileProvider = 'url' | 'supabase-storage';
+export interface StudioBook {
+  id: string;
+  title: string;
+  image: string;
+  publishedDate: string;
+  fileProvider: StudioBookFileProvider;
+  link: string;
+  fileStoragePath: string;
+  authorOrEditor: string;
+  edition: string;
+  category: string;
+  pageCount: number;
+  fileSizeMb: number;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface StudioBookList { items: StudioBook[]; total: number }
+export interface StudioBookInput {
+  title: string;
+  image?: string;
+  imgbbDeleteUrl?: string;
+  imageMeta?: StudioImageMeta | null;
+  publishedDate?: string | null;
+  fileProvider?: StudioBookFileProvider;
+  link?: string;
+  fileStoragePath?: string;
+  authorOrEditor?: string;
+  edition?: string;
+  category?: string;
+  pageCount?: number;
+  fileSizeMb?: number;
+  description?: string;
+}
+export type StudioBookUpdate = Partial<StudioBookInput>;
 
 export interface StudioWriter {
   id: string;

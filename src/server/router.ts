@@ -6,6 +6,13 @@ import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
 import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
 import { uploadImgbbImage } from './imgbb.js';
 import {
+  createStudioBook,
+  deleteStudioBook,
+  getStudioBook,
+  listStudioBooks,
+  updateStudioBook,
+} from './books.js';
+import {
   createStudioArticle,
   createStudioCategory,
   deleteStudioArticle,
@@ -13,6 +20,7 @@ import {
   hasDashboardPermission,
   listStudioArticleOptions,
   listStudioArticles,
+  listStudioCategories,
   listStudioTags,
   requireStudioSession,
   updateStudioArticle,
@@ -224,6 +232,57 @@ const routes: Route[] = [
 
   {
     method: 'GET',
+    pattern: /^\/api\/studio\/books$/,
+    studioAuth: true,
+    permission: 'books',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioBooks(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/books$/,
+    studioAuth: true,
+    permission: 'books',
+    handler: async ({ db, env, req, studio }) => ({
+      body: await createStudioBook(db, env, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/books\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'books',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioBook(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/books\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'books',
+    handler: async ({ db, env, req, studio }, params) => ({
+      body: await updateStudioBook(db, env, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/books\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'books',
+    handler: async ({ db, env, studio }, params) => ({
+      body: await deleteStudioBook(db, env, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+
+  {
+    method: 'GET',
     pattern: /^\/api\/studio\/articles$/,
     studioAuth: true,
     permission: 'blogs',
@@ -263,6 +322,16 @@ const routes: Route[] = [
     }),
   },
   {
+    method: 'GET',
+    pattern: /^\/api\/studio\/categories$/,
+    studioAuth: true,
+    permission: 'categories',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioCategories(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
     method: 'POST',
     pattern: /^\/api\/studio\/categories$/,
     studioAuth: true,
@@ -287,7 +356,7 @@ const routes: Route[] = [
     pattern: /^\/api\/studio\/uploads\/imgbb$/,
     studioAuth: true,
     permission: 'blogs',
-    additionalPermissions: ['categories'],
+    additionalPermissions: ['categories', 'books'],
     handler: async ({ env, req }) => ({ body: await uploadImgbbImage(env, req.body), cache: 0 }),
   },
   {
