@@ -172,6 +172,46 @@ test('public reads use the publishable key when there is no service key, and nev
 
 // ------------------------------------------------------- what the API exposes
 
+test('public home includes zero-article categories and merges published counts', async () => {
+  const stub = stubFetch((url) => {
+    if (url.includes('/rest/v1/categories')) return [
+      { id: 'category-news', title: 'News', slug: 'news', thumbnail: 'https://images.example.test/news-category.jpg' },
+      { id: 'category-empty', title: 'Empty category', slug: 'empty-category', thumbnail: '' },
+    ];
+    if (url.includes('/rest/v1/blogs') && new URL(url).searchParams.get('select') === 'category_title,category_slug') {
+      return [{ category_title: 'News', category_slug: 'news' }];
+    }
+    return [];
+  });
+  try {
+    const response = await call('GET', '/api/public/home');
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.categories, [
+      { name: 'News', slug: 'news', thumbnail: 'https://images.example.test/news-category.jpg', count: 1 },
+      { name: 'Empty category', slug: 'empty-category', thumbnail: '', count: 0 },
+    ]);
+  } finally { stub.restore(); }
+});
+
+test('category listings return the category thumbnail even without articles', async () => {
+  const stub = stubFetch((url) => {
+    if (url.includes('/rest/v1/categories')) {
+      return [{ title: 'News', slug: 'news', thumbnail: 'https://images.example.test/news-category.jpg' }];
+    }
+    return [];
+  });
+  try {
+    const response = await call('GET', '/api/public/articles', { query: { category: 'News' } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.items, []);
+    assert.deepEqual(response.body.category, {
+      name: 'News', slug: 'news', thumbnail: 'https://images.example.test/news-category.jpg',
+    });
+    const blogRead = stub.calls.find((entry) => entry.url.includes('/rest/v1/blogs'));
+    assert.equal(new URL(blogRead.url).searchParams.get('status'), 'eq.Publish');
+  } finally { stub.restore(); }
+});
+
 test('every read of a table that has drafts asks only for published rows', async () => {
   const stub = stubFetch([]);
   try {

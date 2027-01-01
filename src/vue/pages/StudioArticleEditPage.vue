@@ -5,6 +5,7 @@ import StudioShell from '../components/dashboard/StudioShell.vue';
 import VisualWeaverEditor from '../components/VisualWeaverEditor.vue';
 import ToggleButton from '../components/ToggleButton.vue';
 import Combobox from '../components/Combobox.vue';
+import CategoryThumbnailEditor from '../components/dashboard/CategoryThumbnailEditor.vue';
 import { useMeta } from '../composables/useMeta';
 import { useImgbbUploader } from '../composables/useImgbbUploader';
 import { hasStudioSession, studioApi } from '../studio-api';
@@ -16,19 +17,24 @@ import type {
   StudioArticle,
   StudioArticleOptions,
   StudioArticleUpdate,
+  StudioCategoryOption,
   StudioInlineMedia,
   StudioImageMeta,
 } from '../types';
 
 const route = useRoute();
 const router = useRouter();
-const isNew = computed(() => route.name === 'studio-article-new');
+const isNew = computed(() => route.name === 'studio-article-new'
+  || route.path.replace(/\/+$/, '') === '/studio/articles/new');
 const articleId = computed(() => isNew.value ? '' : String(route.params.id || ''));
 const article = ref<StudioArticle | null>(null);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
 const notice = ref('');
+const categoryError = ref('');
+const categoryCreating = ref(false);
+let categoryCreateRequest = 0;
 const authRequired = ref(false);
 const editorError = ref('');
 const options = ref<StudioArticleOptions>({ categories: [], authors: [] });
@@ -89,6 +95,16 @@ const categoryOptions = computed(() => {
   return items;
 });
 
+const canManageCategories = computed(() => options.value.canManageCategories === true);
+const selectedCategory = computed(() => options.value.categories.find((category) => category.id === form.categoryId));
+
+function categoryUpdated(updated: StudioCategoryOption): void {
+  options.value = {
+    ...options.value,
+    categories: options.value.categories.map((category) => category.id === updated.id ? { ...category, ...updated } : category),
+  };
+}
+
 const authorOptions = computed(() => {
   const items = [
     { value: '', label: 'Unassigned', image: '' },
@@ -118,7 +134,43 @@ function messageOf(cause: unknown): string {
   return 'The article request could not be completed.';
 }
 
+async function createCategory(rawTitle: string): Promise<void> {
+  const title = rawTitle.normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!title || categoryCreating.value) return;
+  const existing = options.value.categories.find((category) => category.title.toLocaleLowerCase() === title.toLocaleLowerCase());
+  if (existing) {
+    form.categoryId = existing.id;
+    categoryError.value = '';
+    return;
+  }
+  if (!canManageCategories.value) {
+    categoryError.value = 'Your account does not have permission to create categories.';
+    return;
+  }
+
+  const request = ++categoryCreateRequest;
+  categoryCreating.value = true;
+  categoryError.value = '';
+  try {
+    const created = await studioApi.createCategory({ title });
+    if (request !== categoryCreateRequest) return;
+    options.value = {
+      ...options.value,
+      categories: [...options.value.categories.filter((category) => category.id !== created.id), created],
+    };
+    form.categoryId = created.id;
+    notice.value = `Category “${created.title}” created.`;
+  } catch (cause) {
+    if (request === categoryCreateRequest) categoryError.value = messageOf(cause);
+  } finally {
+    if (request === categoryCreateRequest) categoryCreating.value = false;
+  }
+}
+
 function resetForm(): void {
+  categoryCreateRequest += 1;
+  categoryCreating.value = false;
+  categoryError.value = '';
   article.value = null;
   Object.assign(form, {
     title: '', subtitle: '', categoryId: '', authorId: '', publishedDate: isNew.value ? todayDateInput() : '', status: 'Draft', slug: '',
@@ -135,6 +187,7 @@ function resetForm(): void {
 
 function fillForm(value: StudioArticle): void {
   article.value = value;
+  categoryError.value = '';
   form.title = value.title;
   form.subtitle = value.subtitle;
   form.categoryId = value.categoryId || '';
@@ -211,6 +264,9 @@ function activeInlineMedia(): StudioInlineMedia[] {
 function updatePayload(): StudioArticleUpdate {
   const content = sanitizeHtml(form.content);
   form.content = content;
+  const retainsCurrentCategory = article.value?.categoryId === form.categoryId;
+  const category = selectedCategory?.title ?? (retainsCurrentCategory ? article.value?.category ?? '' : '');
+  const categorySlug = selectedCategory?.slug ?? (retainsCurrentCategory ? article.value?.categorySlug ?? '' : '');
   return {
     title: form.title.trim(),
     subtitle: form.subtitle,
@@ -220,6 +276,8 @@ function updatePayload(): StudioArticleUpdate {
     inlineMedia: activeInlineMedia(),
     content,
     categoryId: form.categoryId || null,
+    category,
+    categorySlug,
     authorId: form.authorId || null,
     publishedDate: form.publishedDate || null,
     status: form.status,
@@ -440,7 +498,26 @@ onMounted(load);
               <label class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /><span class="text-xs font-normal text-muted">Defaults to today. You can change it before publishing.</span></label>
               <div class="grid gap-2 text-sm font-semibold text-ink2">
                 <label for="article-category">Category</label>
-                <Combobox id="article-category" v-model="form.categoryId" :options="categoryOptions" placeholder="Search categories…" aria-label="Category" />
+                <Combobox
+                  id="article-category"
+                  v-model="form.categoryId"
+                  :options="categoryOptions"
+                  :create-enabled="canManageCategories && !categoryCreating"
+                  create-label="Create new"
+                  :disabled="saving || categoryCreating"
+                  placeholder="Search or create categories…"
+                  aria-label="Category"
+                  @create="createCategory"
+                />
+                <span class="text-xs font-normal text-muted">{{ canManageCategories ? 'Choose an existing category, or type a new name and choose Create new.' : 'Choose an existing category.' }}</span>
+                <p v-if="categoryCreating" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Creating category…</p>
+                <p v-if="categoryError" class="text-xs font-normal text-red-600" role="alert">{{ categoryError }}</p>
+                <CategoryThumbnailEditor
+                  v-if="canManageCategories && selectedCategory"
+                  :key="selectedCategory.id"
+                  :category="selectedCategory"
+                  @updated="categoryUpdated"
+                />
               </div>
               <div class="grid gap-2 text-sm font-semibold text-ink2">
                 <label for="article-author">Author</label>
@@ -467,7 +544,7 @@ onMounted(load);
           <a v-if="publicUrl()" :href="publicUrl()" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand">View public article<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
 
           <div class="flex flex-col gap-2 sm:flex-row lg:flex-col">
-            <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving || imageUploading"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : isNew ? 'Create article' : 'Save changes' }}</button>
+            <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving || imageUploading || categoryCreating"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : isNew ? 'Create article' : 'Save changes' }}</button>
             <router-link to="/studio/articles" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:bg-soft">Cancel</router-link>
           </div>
         </aside>

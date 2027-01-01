@@ -145,6 +145,45 @@ test('detail pages use their own loaded title, description and image', { skip },
   }
 });
 
+test('category covers use category thumbnails instead of article covers', { skip }, async () => {
+  const originalFetch = globalThis.fetch;
+  const categoryCover = 'https://images.example.test/category-cover.jpg';
+  const articleCover = 'https://images.example.test/latest-article.jpg';
+  const articleRow = {
+    id: 'article-1', title: 'Latest article', slug: 'latest-article', image: articleCover,
+    category_title: 'News', category_slug: 'news', author_name: 'Editor', author_image: '',
+    tags: [], published_date: '2026-12-01', created_at: '2026-12-01T00:00:00Z', seo_description: '',
+  };
+  globalThis.fetch = async (input) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    const table = url.pathname.split('/').pop();
+    const select = url.searchParams.get('select') || '';
+    let body = [];
+    if (table === 'categories') {
+      body = [{ id: 'category-1', title: 'News', slug: 'news', thumbnail: categoryCover }];
+    } else if (table === 'blogs') {
+      if (url.searchParams.has('category_title')) body = [];
+      else if (select === 'category_title,category_slug') body = [{ category_title: 'News', category_slug: 'news' }];
+      else if (select === 'author_name,author_image') body = [];
+      else body = [articleRow];
+    }
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const { doc: home } = await renderPage('/');
+    const card = home.match(/<a href="\/category\/News" class="swiper-slide group overflow-hidden[\s\S]*?<\/a>/)?.[0] || '';
+    assert.ok(card.includes(categoryCover), 'the home Category card uses categories.thumbnail');
+    assert.ok(!card.includes(articleCover), 'the home Category card does not use the latest article cover');
+
+    const { result, doc: category } = await renderPage('/category/News');
+    assert.ok(category.includes(categoryCover), 'the category page displays its own thumbnail');
+    assert.ok(!category.includes(articleCover), 'the category page does not substitute an article cover');
+    assert.ok(result.head.includes(`property="og:image" content="${categoryCover}"`));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('public pages have Facebook metadata and dashboards do not', { skip }, async () => {
   const { doc: publicDoc } = await renderPage('/forum');
   for (const key of ['og:title', 'og:description', 'og:type', 'og:url', 'og:site_name', 'og:locale', 'og:image', 'og:image:secure_url', 'og:image:alt', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image', 'twitter:image:alt']) {
@@ -156,6 +195,10 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     assert.equal(result.statusCode, 200, `${route} should render`);
     assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
     assert.match(doc, /<meta name="robots" content="noindex, nofollow">/);
+    if (route === '/studio/articles/new') {
+      assert.ok(doc.includes('New article'), 'the new-article editor must not render the 404 page');
+      assert.doesNotMatch(doc, /পাতাটি পাওয়া যায়নি|The requested article could not be loaded/);
+    }
   }
 });
 

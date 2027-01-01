@@ -202,6 +202,7 @@ test('new article, tag, option, and upload routes all require a studio session',
       ['POST', '/api/studio/articles'],
       ['GET', '/api/studio/tags'],
       ['GET', '/api/studio/article-options'],
+      ['POST', '/api/studio/categories'],
       ['POST', '/api/studio/uploads/imgbb'],
     ]) {
       const response = await call(method, route, { body: method === 'POST' ? {} : undefined });
@@ -342,16 +343,109 @@ test('tag suggestions come only from published rows and are deduplicated', async
 test('article options expose categories and authors through the protected endpoint', async () => {
   const stubbed = stub((url) => {
     if (url.includes('/rpc/dashboard_session')) return validSession;
-    if (url.includes('/rest/v1/categories')) return [{ id: 'category-1', title: 'News', slug: 'news' }];
+    if (url.includes('/rest/v1/categories')) return [{ id: 'category-1', title: 'News', slug: 'news', thumbnail: 'https://images.example.test/news-category.jpg' }];
     if (url.includes('/rest/v1/authors')) return [{ id: 'author-1', title: 'Editor', image: '' }];
     return [];
   });
   try {
     const response = await call('GET', '/api/studio/article-options', { headers: sessionHeaders });
     assert.equal(response.status, 200);
-    assert.deepEqual(response.body.categories, [{ id: 'category-1', title: 'News', slug: 'news' }]);
+    assert.deepEqual(response.body.categories, [{ id: 'category-1', title: 'News', slug: 'news', thumbnail: 'https://images.example.test/news-category.jpg' }]);
     assert.deepEqual(response.body.authors, [{ id: 'author-1', title: 'Editor', image: '' }]);
+    assert.equal(response.body.canManageCategories, false);
   } finally { stubbed.restore(); }
+});
+
+test('category creation requires the categories permission', async () => {
+  const stubbed = stub({ ...validSession, user: { ...validSession.user, permissions: ['blogs'] } });
+  try {
+    const response = await call('POST', '/api/studio/categories', {
+      headers: sessionHeaders, body: { title: 'New category' },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(stubbed.calls.length, 1, 'a forbidden category write must not reach the database');
+  } finally { stubbed.restore(); }
+});
+
+test('category creation inserts only allow-listed fields and returns the new category', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['blogs', 'categories'] } };
+  let insertedPayload;
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (url.includes('/rest/v1/categories') && init.method === 'POST') {
+      insertedPayload = JSON.parse(init.body);
+      return [{ id: 'category-new', ...insertedPayload }];
+    }
+    return [];
+  });
+  try {
+    const response = await call('POST', '/api/studio/categories', {
+      headers: sessionHeaders,
+      body: {
+        id: 'attacker-controlled', title: '  New   category  ', slug: '',
+        sub_title: '  Description  ', icon_name: 'layer-group', unknown: 'discard me',
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(insertedPayload, {
+      title: 'New category', sub_title: 'Description', slug: 'new-category', icon_name: 'layer-group',
+    });
+    assert.equal(response.body.id, 'category-new');
+    assert.equal(response.body.title, 'New category');
+    assert.equal(response.body.slug, 'new-category');
+    const insert = stubbed.calls.find((entry) => entry.init.method === 'POST' && entry.url.includes('/rest/v1/categories'));
+    assert.equal(insert.init.headers['x-dashboard-session'], 'retained-session-token');
+  } finally { stubbed.restore(); }
+});
+
+test('category creation rejects a duplicate slug without inserting', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (url.includes('/rest/v1/categories')) return [{ id: 'category-existing' }];
+    return [];
+  });
+  try {
+    const response = await call('POST', '/api/studio/categories', {
+      headers: sessionHeaders, body: { title: 'Existing category', slug: 'existing-category' },
+    });
+    assert.equal(response.status, 409);
+    assert.equal(response.body.error.code, 'category_exists');
+    assert.equal(stubbed.calls.some((entry) => entry.init.method === 'POST' && entry.url.includes('/rest/v1/categories')), false);
+  } finally { stubbed.restore(); }
+});
+
+test('category thumbnail updates are allow-listed and require the categories permission', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
+  let patchedPayload;
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (init.method === 'PATCH' && url.includes('/rest/v1/categories')) {
+      patchedPayload = JSON.parse(init.body);
+      return [{ id: 'category-1', title: 'News', slug: 'news', sub_title: '', icon_name: 'layer-group', ...patchedPayload }];
+    }
+    return [];
+  });
+  try {
+    const response = await call('PATCH', '/api/studio/categories/category-1', {
+      headers: sessionHeaders,
+      body: { thumbnail: 'https://images.example.test/news-category.jpg', title: 'discard me' },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(patchedPayload, { thumbnail: 'https://images.example.test/news-category.jpg' });
+    assert.equal(response.body.thumbnail, 'https://images.example.test/news-category.jpg');
+    const patch = stubbed.calls.find((entry) => entry.init.method === 'PATCH');
+    assert.equal(new URL(patch.url).searchParams.get('id'), 'eq.category-1');
+  } finally { stubbed.restore(); }
+
+  const forbiddenStub = stub({ ...validSession, user: { ...validSession.user, permissions: ['blogs'] } });
+  try {
+    const response = await call('PATCH', '/api/studio/categories/category-1', {
+      headers: sessionHeaders, body: { thumbnail: 'https://images.example.test/news-category.jpg' },
+    });
+    assert.equal(response.status, 403);
+    assert.equal(forbiddenStub.calls.length, 1, 'a forbidden category update must not reach the database');
+  } finally { forbiddenStub.restore(); }
 });
 
 test('ImgBB upload is server-side, authenticated, and returns safe metadata', async () => {
@@ -396,6 +490,32 @@ test('ImgBB upload is server-side, authenticated, and returns safe metadata', as
     assert.equal(response.body.image_meta.filename, 'photo.webp');
     assert.equal(response.body.image_meta.size, 123);
     assert.ok(!JSON.stringify(response.body).includes(secret));
+  } finally { stubbed.restore(); }
+});
+
+test('category managers can use the existing image uploader', async () => {
+  const categorySession = { ...validSession, user: { ...validSession.user, permissions: ['categories'] } };
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return categorySession;
+    if (url === 'https://api.imgbb.com/1/upload') {
+      return {
+        success: true,
+        data: {
+          url: 'https://i.ibb.co/test/category.webp', display_url: 'https://i.ibb.co/test/category.webp',
+          delete_url: '', size: 123, time: 1760000000, image: { filename: 'category.webp', mime: 'image/webp' },
+        },
+      };
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  try {
+    const response = await call('POST', '/api/studio/uploads/imgbb', {
+      headers: sessionHeaders,
+      env: { ...env, imgbbApiKey: 'test-imgbb-secret' },
+      body: { image: 'data:image/webp;base64,aW1hZ2U=', filename: 'category.webp' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.url, 'https://i.ibb.co/test/category.webp');
   } finally { stubbed.restore(); }
 });
 

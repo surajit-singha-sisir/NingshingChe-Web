@@ -6,6 +6,20 @@ import { bearerToken, verifyToken, type StaffClaims } from './jwt.js';
 import { getArticle, getTopic, home, listArticles, listAuthors, listBooks, listComments, listForum, listGalleries, listIssues, listMusic, listVideos } from './content.js';
 import { uploadImgbbImage } from './imgbb.js';
 import {
+  createStudioArticle,
+  createStudioCategory,
+  deleteStudioArticle,
+  getStudioArticle,
+  hasDashboardPermission,
+  listStudioArticleOptions,
+  listStudioArticles,
+  listStudioTags,
+  requireStudioSession,
+  updateStudioArticle,
+  updateStudioCategory,
+  type StudioSession,
+} from './studio.js';
+import {
   assertEditableTranslationLanguage,
   getStudioTranslationExport,
   getStudioTranslationPayload,
@@ -18,18 +32,6 @@ import {
   listStudioWriters,
   updateStudioWriter,
 } from './writers.js';
-import {
-  createStudioArticle,
-  deleteStudioArticle,
-  getStudioArticle,
-  hasDashboardPermission,
-  listStudioArticleOptions,
-  listStudioArticles,
-  listStudioTags,
-  requireStudioSession,
-  updateStudioArticle,
-  type StudioSession,
-} from './studio.js';
 
 export interface ApiRequest {
   method: string;
@@ -60,6 +62,7 @@ interface Route {
   auth?: boolean;
   studioAuth?: boolean;
   permission?: string;
+  additionalPermissions?: string[];
   handler: (ctx: Ctx, params: string[]) => Promise<{ body: unknown; cache?: number }>;
 }
 
@@ -261,9 +264,30 @@ const routes: Route[] = [
   },
   {
     method: 'POST',
+    pattern: /^\/api\/studio\/categories$/,
+    studioAuth: true,
+    permission: 'categories',
+    handler: async ({ db, req, studio }) => ({
+      body: await createStudioCategory(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/categories\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'categories',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioCategory(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'POST',
     pattern: /^\/api\/studio\/uploads\/imgbb$/,
     studioAuth: true,
     permission: 'blogs',
+    additionalPermissions: ['categories'],
     handler: async ({ env, req }) => ({ body: await uploadImgbbImage(env, req.body), cache: 0 }),
   },
   {
@@ -407,8 +431,11 @@ export async function handle(req: ApiRequest, env: Env = readEnv()): Promise<Api
       // header. A Bearer JWT is also accepted when the newer auth flow is set up.
       assertConfigured(env, 'data');
       ctx.studio = await requireStudioSession(db, req.headers, env);
-      if (route.permission && !hasDashboardPermission(ctx.studio, route.permission)) {
-        throw forbidden(`This needs the ${route.permission} permission.`);
+      const allowedPermissions = route.permission
+        ? [route.permission, ...(route.additionalPermissions ?? [])]
+        : [];
+      if (allowedPermissions.length && !allowedPermissions.some((permission) => hasDashboardPermission(ctx.studio as StudioSession, permission))) {
+        throw forbidden(`This needs the ${allowedPermissions.join(' or ')} permission.`);
       }
     } else if (route.auth) {
       assertConfigured(env, 'both');

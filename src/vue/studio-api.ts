@@ -5,6 +5,8 @@ import type {
   StudioArticleList,
   StudioArticleOptions,
   StudioArticleUpdate,
+  StudioCategory,
+  StudioCategoryInput,
   StudioTagList,
   StudioWriter,
   StudioWriterInput,
@@ -155,6 +157,15 @@ export const studioApi = {
   removeWriter: (id: string) => request<{ ok: true; id: string }>('DELETE', writerPath(id)),
   uploadWriterImage: (input: ImgbbUploadInput) =>
     request<ImgbbUploadResult>('POST', '/api/studio/writers/upload', input),
+  createCategory: (category: StudioCategoryInput) => request<StudioCategory>('POST', '/api/studio/categories', {
+    title: category.title,
+    slug: category.slug,
+    sub_title: category.subTitle,
+    icon_name: category.iconName,
+    thumbnail: category.thumbnail,
+  }),
+  updateCategory: (id: string, update: { thumbnail: string }) =>
+    request<StudioCategory>('PATCH', `/api/studio/categories/${encodeURIComponent(id)}`, { thumbnail: update.thumbnail }),
   translations: () => request<StudioTranslationPayload>('GET', '/api/studio/translations'),
   exportTranslations: () => request<StudioTranslationExport>('GET', '/api/studio/translations/export'),
   importTranslations: (csv: string) =>

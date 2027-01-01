@@ -68,7 +68,6 @@ function isNingshingcheBook(book: Book): boolean {
 function discussionPath(discussion: ForumDiscussionRpc): string { return `/forum/${discussion.id}`; }
 function discussionTitle(discussion: ForumDiscussionRpc): string { return discussion.title || 'আলোচনা'; }
 function categoryPath(name: string): string { return `/category/${encodeURIComponent(name)}`; }
-function categoryImage(name: string): string { return latest.value.find((article) => article.category === name)?.image || ''; }
 function authorPath(name: string): string { return `/author/${encodeURIComponent(name)}`; }
 function galleryNext(delta: number): void {
   if (!galleries.value.length || selectedGallery.value === null) return;
@@ -167,7 +166,7 @@ async function syncLoved(): Promise<void> {
         <InlineCarousel :items="categories" label="বিভাগ" :max-slides="6">
           <router-link v-for="category in categories" :key="category.name" :to="categoryPath(category.name)" class="swiper-slide group overflow-hidden rounded-xl border border-line bg-surface transition hover:border-brand">
             <div class="aspect-[16/9] bg-soft">
-              <img v-if="categoryImage(category.name)" :src="img(categoryImage(category.name), 300)" alt="" class="h-full w-full object-cover" loading="lazy" />
+              <img v-if="category.thumbnail" :src="img(category.thumbnail, 300)" :alt="category.name" class="h-full w-full object-cover" loading="lazy" />
               <span v-else class="grid h-full place-items-center text-2xl text-brand"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
             </div>
             <div class="p-3"><p class="truncate text-sm font-bold text-ink group-hover:text-brand">{{ category.name }}</p><p class="mt-1 text-xs text-muted">{{ bn(category.count) }} লেখা</p></div>

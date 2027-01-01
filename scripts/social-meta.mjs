@@ -115,7 +115,7 @@ const fixed = [
 try {
   const [blogs, authors, categories, books, discussions, readers, readerArticles, galleries, videos, music] = await Promise.all([
     rows('blogs?select=title,slug,image,seo_description,sub_title,content,published_date,created_at,author_name,category_title,tags,is_slider,is_feature&status=eq.Publish&order=published_date.desc'),
-    rows('authors?select=title,description,image,designation'), rows('categories?select=title'),
+    rows('authors?select=title,description,image,designation'), rows('categories?select=title,thumbnail'),
     rows('pdf_books?select=id,title,image,book_published_date&order=book_published_date.desc'),
     rows('forum_discussions?select=id,title,body,cover_image_url&status=eq.Publish'),
     rows('rpc/public_reader_profiles?select=id'),
@@ -162,7 +162,10 @@ try {
     pages.push(page(`author/${name}`, name, short(a.description) || `${name} — ${a.designation || site}`, a.image));
   }
   const names = new Set([...categories.map((c) => c.title), ...blogs.map((b) => b.category_title)].filter(Boolean).map((s) => String(s).normalize('NFC').trim()));
-  for (const name of names) if (!name.includes('/')) pages.push(page(`category/${name}`, name, `${name} — ${siteDescription}`, blogs.find((b) => b.category_title?.normalize('NFC').trim() === name)?.image));
+  const categoryThumbnails = new Map(categories.map((category) => [
+    String(category.title || '').normalize('NFC').trim(), category.thumbnail || '',
+  ]));
+  for (const name of names) if (!name.includes('/')) pages.push(page(`category/${name}`, name, `${name} — ${siteDescription}`, categoryThumbnails.get(name) || ''));
   const tags = new Set(blogs.flatMap((b) => Array.isArray(b.tags) ? b.tags : []).filter(Boolean).map((s) => String(s).normalize('NFC').trim()));
   for (const tag of tags) if (!tag.includes('/')) pages.push(page(`tag/${tag.replace(/ /g, '_')}`, tag, `${tag} — ${siteDescription}`, blogs.find((b) => b.tags?.includes(tag))?.image));
   const cover = readdirSync(join(root, 'assets')).find((name) => /^ningshingche-2026-cover-.*\.jpg$/i.test(name));

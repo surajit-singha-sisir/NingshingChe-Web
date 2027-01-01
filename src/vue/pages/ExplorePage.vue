@@ -55,7 +55,7 @@ function search(): void { if (term.value.trim()) void router.push({ name: 'searc
       <section v-if="tab === 'categories'">
         <InlineCarousel :items="categories" label="বিভাগ" :max-slides="3">
           <router-link v-for="category in categories" :key="category.name" :to="`/category/${encodeURIComponent(category.name)}`" class="swiper-slide group flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 transition hover:border-brand hover:bg-soft/40">
-            <span class="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-soft text-xl text-brand"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
+            <span class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-soft text-xl text-brand"><img v-if="category.thumbnail" :src="img(category.thumbnail, 180)" :alt="category.name" class="h-full w-full object-cover" loading="lazy" /><i v-else class="fa-solid fa-layer-group" aria-hidden="true"></i></span>
             <span class="min-w-0 flex-1"><span class="block truncate text-lg font-bold text-ink group-hover:text-brand">{{ category.name }}</span><span class="mt-1 block text-sm text-muted">{{ bn(category.count) }} লেখা</span></span><i class="fa-solid fa-chevron-right text-xs text-muted" aria-hidden="true"></i>
           </router-link>
         </InlineCarousel>

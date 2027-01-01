@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   disabled?: boolean;
   placeholder?: string;
   ariaLabel?: string;
+  createEnabled?: boolean;
+  createLabel?: string;
 }>(), {
   id: undefined,
   modelValue: '',
@@ -26,9 +28,14 @@ const props = withDefaults(defineProps<{
   disabled: false,
   placeholder: 'Search…',
   ariaLabel: 'Select an option',
+  createEnabled: false,
+  createLabel: 'Create new',
 });
 
-const emit = defineEmits<{ 'update:modelValue': [value: string | string[]] }>();
+const emit = defineEmits<{
+  'update:modelValue': [value: string | string[]];
+  create: [value: string];
+}>();
 
 const root = ref<HTMLElement | null>(null);
 const input = ref<HTMLInputElement | null>(null);
@@ -53,6 +60,24 @@ const filteredOptions = computed(() => {
     return option.label.toLocaleLowerCase().includes(needle)
       || option.value.toLocaleLowerCase().includes(needle);
   });
+});
+const exactOption = computed(() => {
+  const needle = query.value.trim().toLocaleLowerCase();
+  if (!needle) return undefined;
+  return props.options.find((option) => option.label.trim().toLocaleLowerCase() === needle
+    || option.value.toLocaleLowerCase() === needle);
+});
+const createQuery = computed(() => query.value.trim());
+const showCreateOption = computed(() => Boolean(
+  props.createEnabled && !props.disabled && !props.multiple && !exactOption.value,
+));
+const canCreate = computed(() => Boolean(showCreateOption.value && createQuery.value));
+const navigableCount = computed(() => filteredOptions.value.length + (canCreate.value ? 1 : 0));
+const activeDescendant = computed(() => {
+  if (!open.value || activeIndex.value < 0) return undefined;
+  if (activeIndex.value < filteredOptions.value.length) return `${listboxId}-option-${activeIndex.value}`;
+  if (canCreate.value && activeIndex.value === filteredOptions.value.length) return `${listboxId}-create`;
+  return undefined;
 });
 
 watch(query, () => { activeIndex.value = -1; });
@@ -95,6 +120,14 @@ function selectOption(option: ComboboxOption): void {
     return;
   }
   update(option.value);
+  close();
+}
+
+function requestCreate(): void {
+  if (!canCreate.value) return;
+  const value = query.value.trim();
+  if (!value) return;
+  emit('create', value);
   close();
 }
 
@@ -177,21 +210,29 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown') {
     event.preventDefault();
     open.value = true;
-    const count = filteredOptions.value.length;
+    const count = navigableCount.value;
     activeIndex.value = count ? (activeIndex.value < 0 ? 0 : (activeIndex.value + 1) % count) : -1;
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
     open.value = true;
-    const count = filteredOptions.value.length;
+    const count = navigableCount.value;
     activeIndex.value = count ? (activeIndex.value < 0 ? count - 1 : (activeIndex.value - 1 + count) % count) : -1;
   } else if (event.key === 'Enter') {
     const hasQuery = Boolean(query.value.trim());
-    const option = activeIndex.value >= 0
+    const option = activeIndex.value >= 0 && activeIndex.value < filteredOptions.value.length
       ? filteredOptions.value[activeIndex.value]
-      : hasQuery ? filteredOptions.value[0] : undefined;
-    if (option && open.value) {
+      : activeIndex.value < 0
+        ? exactOption.value || (hasQuery ? filteredOptions.value[0] : undefined)
+        : undefined;
+    if (open.value && canCreate.value && activeIndex.value === filteredOptions.value.length) {
+      event.preventDefault();
+      requestCreate();
+    } else if (option && open.value) {
       event.preventDefault();
       selectOption(option);
+    } else if (open.value && canCreate.value && hasQuery && !filteredOptions.value.length) {
+      event.preventDefault();
+      requestCreate();
     } else if (props.allowCustom && hasQuery) {
       event.preventDefault();
       addCustom(query.value);
@@ -230,7 +271,7 @@ function onKeydown(event: KeyboardEvent): void {
         :aria-label="ariaLabel"
         :aria-expanded="open"
         :aria-controls="listboxId"
-        :aria-activedescendant="open && filteredOptions[activeIndex] ? `${listboxId}-option-${activeIndex}` : undefined"
+        :aria-activedescendant="activeDescendant"
         aria-autocomplete="list"
         :placeholder="placeholder"
         :disabled="disabled"
@@ -273,7 +314,26 @@ function onKeydown(event: KeyboardEvent): void {
         </span>
         <i v-if="isSelected(option)" class="fa-solid fa-check shrink-0 text-brand" aria-hidden="true"></i>
       </button>
-      <p v-if="!filteredOptions.length" class="px-3 py-2 text-xs text-muted">
+      <button
+        v-if="showCreateOption"
+        :id="`${listboxId}-create`"
+        type="button"
+        role="option"
+        :aria-selected="canCreate && activeIndex === filteredOptions.length"
+        :disabled="!canCreate"
+        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-brand disabled:cursor-default disabled:opacity-70"
+        :class="canCreate && activeIndex === filteredOptions.length ? 'bg-soft text-ink' : 'text-brand hover:bg-soft'"
+        @mousedown.prevent
+        @mouseenter="canCreate ? activeIndex = filteredOptions.length : undefined"
+        @click="requestCreate"
+      >
+        <i class="fa-solid fa-plus shrink-0" aria-hidden="true"></i>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate">{{ createLabel }}<template v-if="createQuery"> “{{ createQuery }}”</template></span>
+          <span v-if="!createQuery" class="mt-0.5 block text-xs font-normal text-muted">Type a name first to create it.</span>
+        </span>
+      </button>
+      <p v-if="!filteredOptions.length && !showCreateOption" class="px-3 py-2 text-xs text-muted">
         {{ allowCustom && query.trim() ? `Press Enter to add “${query.trim()}”` : 'No matching options' }}
       </p>
     </div>

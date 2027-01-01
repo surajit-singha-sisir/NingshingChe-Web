@@ -78,6 +78,21 @@ export interface StudioArticle {
 
 export interface StudioArticleList { items: StudioArticle[]; total: number }
 export interface StudioTagList { items: { tag: string; count: number }[]; total: number }
+export interface StudioCategoryOption { id: string; title: string; slug: string; thumbnail: string }
+export interface StudioCategory extends StudioCategoryOption { subTitle: string; iconName: string }
+export interface StudioCategoryInput {
+  title: string;
+  slug?: string;
+  subTitle?: string;
+  iconName?: string;
+  thumbnail?: string;
+}
+export interface StudioArticleOptions {
+  categories: StudioCategoryOption[];
+  authors: { id: string; title: string; image: string }[];
+  canManageCategories?: boolean;
+}
+
 export interface StudioWriter {
   id: string;
   name: string;
@@ -137,10 +152,6 @@ export interface StudioTranslationInputRow {
   en?: string;
 }
 
-export interface StudioArticleOptions {
-  categories: { id: string; title: string; slug: string }[];
-  authors: { id: string; title: string; image: string }[];
-}
 export interface ImgbbUploadResult {
   url: string;
   display_url: string;
@@ -177,7 +188,8 @@ export interface StudioArticleUpdate {
   special?: boolean;
 }
 
-export interface CategoryCount { name: string; slug: string; count: number }
+export interface CategorySummary { name: string; slug: string; thumbnail: string }
+export interface CategoryCount extends CategorySummary { count: number }
 export interface AuthorCount { name: string; image: string; count: number }
 export interface Book {
   id: string; title: string; published: string; cover: string; file: string;
@@ -219,7 +231,13 @@ export interface HomePayload {
   settings: SiteSettings | null;
 }
 
-export interface ArticleList { items: Article[]; total: number; page: number; pages: number }
+export interface ArticleList {
+  items: Article[];
+  total: number;
+  page: number;
+  pages: number;
+  category?: CategorySummary | null;
+}
 
 export interface AuthorProfile {
   id: string; name: string; role: string; image: string; bio: string; verified: boolean; location: string; count: number;

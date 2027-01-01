@@ -8,7 +8,7 @@ import InlineCarousel from '../components/InlineCarousel.vue';
 import { api } from '../api';
 import { useAsync } from '../composables/useAsync';
 import { useMeta } from '../composables/useMeta';
-import { bn } from '../../utils';
+import { bn, img } from '../../utils';
 import type { AuthorProfile } from '../types';
 
 const props = defineProps<{ mode: 'recent' | 'featured' | 'category' | 'tag' | 'author' | 'search' | 'issue'; name?: string; year?: number }>();
@@ -76,6 +76,8 @@ const authorProfile = computed<AuthorProfile | null>(() => {
   };
 });
 
+const categoryThumbnail = computed(() => props.mode === 'category' ? data.value?.category?.thumbnail || '' : '');
+
 const description = computed(() => {
   const first = data.value?.items?.[0];
   if (props.mode === 'category' && props.name) return `${props.name} — নিংশিং চে-র লেখা।`;
@@ -90,7 +92,9 @@ useMeta(() => ({
   description: description.value,
   image: props.mode === 'author'
     ? data.value?.items?.[0]?.authorImage || data.value?.items?.[0]?.image || undefined
-    : data.value?.items?.[0]?.image || undefined,
+    : props.mode === 'category'
+      ? categoryThumbnail.value || undefined
+      : data.value?.items?.[0]?.image || undefined,
   path: route.path,
   noindex: props.mode === 'search',
 }));
@@ -105,6 +109,10 @@ watch([() => props.name, () => props.year], () => { page.value = 1; void reload(
 <template>
   <div class="nc-container nc-page">
     <AuthorProfileCard v-if="authorProfile" :author="authorProfile" class="mb-8" />
+    <div v-if="props.mode === 'category'" class="mb-6 overflow-hidden rounded-2xl border border-line bg-soft">
+      <img v-if="categoryThumbnail" :src="img(categoryThumbnail, 1200)" :alt="props.name || 'Category'" class="h-40 w-full object-cover sm:h-56" width="1200" height="630" decoding="async" />
+      <div v-else class="grid h-32 place-items-center text-4xl text-brand sm:h-40" aria-label="Category has no thumbnail"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></div>
+    </div>
     <header class="mb-6 grid gap-2">
       <h1 v-if="!authorProfile" class="nc-heading">{{ heading }}</h1>
       <h2 v-else class="nc-heading">লেখকের লেখা</h2>

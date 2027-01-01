@@ -288,9 +288,19 @@ export interface StudioTagSuggestion {
   count: number;
 }
 
+export interface StudioCategory {
+  id: string;
+  title: string;
+  slug: string;
+  subTitle: string;
+  iconName: string;
+  thumbnail: string;
+}
+
 export interface StudioArticleOptions {
-  categories: { id: string; title: string; slug: string }[];
+  categories: { id: string; title: string; slug: string; thumbnail: string }[];
   authors: { id: string; title: string; image: string }[];
+  canManageCategories: boolean;
 }
 
 /** Tags are suggested only from published articles, never from drafts. */
@@ -330,16 +340,137 @@ export async function listStudioTags(db: Db, session: StudioSession): Promise<St
 /** Relationship choices are editorial reference data, not submission profiles. */
 export async function listStudioArticleOptions(db: Db, session: StudioSession): Promise<StudioArticleOptions> {
   const [categories, authors] = await Promise.all([
-    db.select<{ id: string; title: string | null; slug: string | null }>('categories', {
-      select: 'id,title,slug', order: 'title.asc', limit: 200, session: session.sid,
+    db.select<{ id: string; title: string | null; slug: string | null; thumbnail: string | null }>('categories', {
+      select: 'id,title,slug,thumbnail', order: 'title.asc', limit: 200, session: session.sid,
     }),
     db.select<{ id: string; title: string | null; image: string | null }>('authors', {
       select: 'id,title,image', order: 'title.asc', limit: 500, session: session.sid,
     }),
   ]);
   return {
-    categories: categories.rows.map((row) => ({ id: row.id, title: nfc(row.title), slug: nfc(row.slug) })),
+    categories: categories.rows.map((row) => ({
+      id: row.id, title: nfc(row.title), slug: nfc(row.slug), thumbnail: row.thumbnail || '',
+    })),
     authors: authors.rows.map((row) => ({ id: row.id, title: nfc(row.title), image: row.image || '' })),
+    canManageCategories: hasDashboardPermission(session, 'categories'),
+  };
+}
+
+function categoryText(value: unknown, field: string, maxLength: number): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') throw badRequest(`${field} must be text.`);
+  const clean = nfc(value).replace(/\s+/g, ' ');
+  if (clean.length > maxLength) throw badRequest(`${field} is too long.`);
+  return clean;
+}
+
+function categoryThumbnail(value: unknown): string {
+  const thumbnail = categoryText(value, 'thumbnail', 2048);
+  if (!thumbnail) return '';
+  try {
+    const url = new URL(thumbnail);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Unsupported protocol');
+  } catch {
+    throw badRequest('thumbnail must be an HTTP(S) image URL.');
+  }
+  return thumbnail;
+}
+
+function categoryId(value: string): string {
+  let id = '';
+  try { id = decodeURIComponent(value).trim(); } catch { throw notFound('Category not found.'); }
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw notFound('Category not found.');
+  return id;
+}
+
+/** Unicode-aware category slugs, matching the old dashboard's slug rules. */
+function slugifyCategory(value: string): string {
+  const clean = value
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/[’'`]/g, '')
+    .replace(/[^\p{Letter}\p{Mark}\p{Number}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-');
+  return Array.from(clean).slice(0, 180).join('').replace(/-+$/g, '');
+}
+
+/** Create a real category using the same allow-listed fields as the old dashboard. */
+export async function createStudioCategory(
+  db: Db,
+  body: unknown,
+  session: StudioSession,
+): Promise<StudioCategory> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw badRequest('Send the category changes as an object.');
+  }
+  const input = body as Record<string, unknown>;
+  const title = categoryText(input.title, 'title', 120);
+  if (!title) throw badRequest('Category title cannot be empty.');
+  const suppliedSlug = categoryText(input.slug, 'slug', 180);
+  const slug = slugifyCategory(suppliedSlug || title);
+  if (!slug) throw badRequest('Category title must contain a letter or number.');
+  const subTitle = categoryText(input.sub_title, 'sub_title', 500);
+  const iconName = categoryText(input.icon_name, 'icon_name', 80) || 'layer-group';
+  if (!/^[a-z0-9-]+$/i.test(iconName)) throw badRequest('icon_name must be a Font Awesome icon name.');
+  const thumbnail = categoryThumbnail(input.thumbnail);
+
+  const existing = await db.select<{ id: string }>('categories', {
+    select: 'id', filters: { slug: `eq.${slug}` }, limit: 1, session: session.sid,
+  });
+  if (existing.rows.length) throw new ApiError(409, 'category_exists', 'That category slug is already in use.');
+
+  const values: Record<string, unknown> = { title, sub_title: subTitle, slug, icon_name: iconName };
+  // Keep the original create payload when no thumbnail is supplied. The
+  // database default is an empty thumbnail; callers may provide one explicitly.
+  if (Object.prototype.hasOwnProperty.call(input, 'thumbnail')) values.thumbnail = thumbnail;
+  let inserted: Record<string, unknown>[];
+  try {
+    inserted = await db.insert('categories', values, session.sid, true);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 409 && cause.code === '23505') {
+      throw new ApiError(409, 'category_exists', 'That category slug is already in use.');
+    }
+    throw cause;
+  }
+  const row = inserted[0];
+  if (!row || typeof row.id !== 'string') throw notFound('The new category could not be loaded after creation.');
+  return {
+    id: row.id,
+    title: typeof row.title === 'string' ? nfc(row.title) || title : title,
+    slug: typeof row.slug === 'string' ? nfc(row.slug) || slug : slug,
+    subTitle: typeof row.sub_title === 'string' ? nfc(row.sub_title) : '',
+    iconName: typeof row.icon_name === 'string' ? nfc(row.icon_name) || iconName : iconName,
+    thumbnail: typeof row.thumbnail === 'string' ? row.thumbnail : thumbnail,
+  };
+}
+
+/** Update only the category cover; article category denormalized fields stay untouched. */
+export async function updateStudioCategory(
+  db: Db,
+  value: string,
+  body: unknown,
+  session: StudioSession,
+): Promise<StudioCategory> {
+  const id = categoryId(value);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw badRequest('Send the category changes as an object.');
+  }
+  const input = body as Record<string, unknown>;
+  if (!Object.prototype.hasOwnProperty.call(input, 'thumbnail')) {
+    throw badRequest('No category changes were supplied.');
+  }
+  const thumbnail = categoryThumbnail(input.thumbnail);
+  const updated = await db.patch('categories', { id: `eq.${id}` }, { thumbnail }, session.sid, true);
+  const row = updated[0];
+  if (!row || typeof row.id !== 'string') throw notFound('Category not found.');
+  return {
+    id: row.id,
+    title: typeof row.title === 'string' ? nfc(row.title) : '',
+    slug: typeof row.slug === 'string' ? nfc(row.slug) : '',
+    subTitle: typeof row.sub_title === 'string' ? nfc(row.sub_title) : '',
+    iconName: typeof row.icon_name === 'string' ? nfc(row.icon_name) || 'layer-group' : 'layer-group',
+    thumbnail: typeof row.thumbnail === 'string' ? row.thumbnail : thumbnail,
   };
 }
 

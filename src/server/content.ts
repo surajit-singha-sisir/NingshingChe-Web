@@ -120,13 +120,16 @@ async function blogRows(db: Db, filters: Record<string, string>, order = 'publis
 }
 
 export async function home(db: Db) {
-  const [sliders, featured, latest, special, books, categoryRows, authorRows, settingsRows, galleryRows, videoRows, musicRows] = await Promise.all([
+  const [sliders, featured, latest, special, books, categoryRows, categoryRecords, authorRows, settingsRows, galleryRows, videoRows, musicRows] = await Promise.all([
     blogRows(db, { is_slider: 'eq.true' }, 'published_date.desc', 5),
     blogRows(db, { is_feature: 'eq.true' }, 'published_date.desc', 6),
     blogRows(db, {}, 'published_date.desc', 12),
     blogRows(db, { is_special_article: 'eq.true' }, 'published_date.desc', 4),
     listBooks(db),
     db.select<BlogRow>('blogs', { select: 'category_title,category_slug', filters: { status: PUBLISHED }, limit: 1000 }),
+    db.select<{ id: string; title: string | null; slug: string | null; thumbnail: string | null }>('categories', {
+      select: 'id,title,slug,thumbnail', order: 'title.asc', limit: 200,
+    }),
     db.select<BlogRow>('blogs', { select: 'author_name,author_image', filters: { status: PUBLISHED }, limit: 1000 }),
     db.select<{ site_title: string; site_description: string; logo_url: string; site_tagline: string; facebook_url: string; youtube_url: string; whatsapp_url: string; contact_email: string }>(
       'settings',
@@ -141,12 +144,21 @@ export async function home(db: Db) {
     listMusic(db, 8),
   ]);
 
-  const categoryCounts = new Map<string, { name: string; slug: string; count: number }>();
+  const categoryCounts = new Map<string, { name: string; slug: string; thumbnail: string; count: number }>();
+  // The categories table is the source of truth for navigation entries. Keep
+  // zero-article categories visible, then add the published-article counts.
+  // Category covers come only from categories.thumbnail, never from an article.
+  for (const row of categoryRecords.rows) {
+    const name = nfc(row.title);
+    if (!name) continue;
+    categoryCounts.set(name, { name, slug: nfc(row.slug) || name, thumbnail: row.thumbnail || '', count: 0 });
+  }
   for (const row of categoryRows.rows) {
     const name = nfc(row.category_title);
     if (!name) continue;
-    const entry = categoryCounts.get(name) ?? { name, slug: nfc(row.category_slug), count: 0 };
+    const entry = categoryCounts.get(name) ?? { name, slug: nfc(row.category_slug) || name, thumbnail: '', count: 0 };
     entry.count += 1;
+    if (!entry.slug) entry.slug = nfc(row.category_slug) || name;
     categoryCounts.set(name, entry);
   }
   const authorCounts = new Map<string, { name: string; image: string; count: number }>();
@@ -163,7 +175,7 @@ export async function home(db: Db) {
     featured,
     latest,
     special,
-    categories: [...categoryCounts.values()].sort((a, b) => b.count - a.count),
+    categories: [...categoryCounts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'bn')),
     authors: [...authorCounts.values()].sort((a, b) => b.count - a.count).slice(0, 12),
     books,
     galleries: galleryRows.rows.map((row) => ({
@@ -186,6 +198,24 @@ export async function home(db: Db) {
   };
 }
 
+interface PublicCategorySummary {
+  name: string;
+  slug: string;
+  thumbnail: string;
+}
+
+async function categorySummary(db: Db, name: string): Promise<PublicCategorySummary | null> {
+  const { rows } = await db.select<{ title: string | null; slug: string | null; thumbnail: string | null }>('categories', {
+    select: 'title,slug,thumbnail',
+    filters: { title: `eq.${nfc(name)}` },
+    limit: 1,
+  });
+  const row = rows[0];
+  if (!row) return null;
+  const title = nfc(row.title) || nfc(name);
+  return { name: title, slug: nfc(row.slug) || title, thumbnail: row.thumbnail || '' };
+}
+
 export async function listArticles(
   db: Db,
   params: { category?: string; tag?: string; author?: string; q?: string; page?: number; limit?: number; year?: number }
@@ -205,20 +235,25 @@ export async function listArticles(
     filters.tag_keys = `cs.{নিংশিংচে-${year}}`;
   }
 
-  const { rows, total } = await db.select<BlogRow>('blogs', {
-    select: BLOG_LIST_COLUMNS,
-    filters: { status: PUBLISHED, ...filters },
-    order: 'published_date.desc.nullslast',
-    limit,
-    offset: (page - 1) * limit,
-    count: true,
-  });
+  const [result, category] = await Promise.all([
+    db.select<BlogRow>('blogs', {
+      select: BLOG_LIST_COLUMNS,
+      filters: { status: PUBLISHED, ...filters },
+      order: 'published_date.desc.nullslast',
+      limit,
+      offset: (page - 1) * limit,
+      count: true,
+    }),
+    params.category ? categorySummary(db, params.category) : Promise.resolve(null),
+  ]);
+  const { rows, total } = result;
   const count = total ?? rows.length;
   return {
     items: rows.map(toArticle),
     total: count,
     page,
     pages: Math.max(1, Math.ceil(count / limit)),
+    ...(params.category ? { category } : {}),
   };
 }
 

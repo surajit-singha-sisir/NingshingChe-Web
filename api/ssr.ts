@@ -39,6 +39,15 @@ function pathOf(req: IncomingMessage): string {
   return raw === '/api/ssr' ? '/' : raw.replace(/^\/api\/ssr\/?/, '/');
 }
 
+function cacheControlFor(path: string): string {
+  // Studio HTML is private and must follow the current deployment immediately.
+  // In particular, do not let an old 404 or editor bundle survive in a browser
+  // or edge cache after the new-article route is fixed.
+  const isPrivate = path === '/studio' || path.startsWith('/studio/')
+    || path === '/dashboard' || path.startsWith('/dashboard/');
+  return isPrivate ? 'no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=600';
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const path = pathOf(req);
   try {
@@ -48,7 +57,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     res.statusCode = result.statusCode;
     res.setHeader('content-type', 'text/html; charset=utf-8');
-    res.setHeader('cache-control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600');
+    res.setHeader('cache-control', cacheControlFor(path));
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch (error) {
     // Never leak a stack trace to a visitor; log it for the deployment logs.
