@@ -77,6 +77,27 @@ export interface StudioArticle {
 }
 
 export interface StudioArticleList { items: StudioArticle[]; total: number }
+
+/** A reader submission uses the article editor shape plus contributor metadata. */
+export interface StudioUserArticle extends StudioArticle {
+  contentTitle: string;
+  writerName: string;
+  writerDesignation: string;
+  writerEmail: string;
+  writerFacebook: string;
+  designation: string;
+  address: string;
+  phone: string;
+  writerProfileImage: string;
+  writerProfileDeleteUrl: string;
+  writerProfileMeta: StudioImageMeta;
+  reviewedAt: string;
+  convertedBlogId: string;
+  userId: string;
+  updatedAt: string;
+  seoTitle: string;
+}
+export interface StudioUserArticleList { items: StudioUserArticle[]; total: number }
 export interface StudioTagList { items: { tag: string; count: number }[]; total: number }
 export interface StudioCategoryOption { id: string; title: string; slug: string; thumbnail: string }
 export interface StudioCategory extends StudioCategoryOption { subTitle: string; iconName: string }
@@ -220,6 +241,35 @@ export interface StudioArticleUpdate {
   tags?: string[];
   slug?: string | null;
   publishedDate?: string | null;
+  seoDescription?: string | null;
+  status?: string;
+  featured?: boolean;
+  slider?: boolean;
+  special?: boolean;
+}
+
+export interface StudioUserArticleUpdate {
+  title?: string;
+  contentTitle?: string | null;
+  thumbnail?: string | null;
+  imgbbDeleteUrl?: string | null;
+  thumbnailMeta?: StudioImageMeta | null;
+  inlineMedia?: StudioInlineMedia[] | null;
+  content?: string;
+  categoryId?: string | null;
+  writerName?: string;
+  writerDesignation?: string;
+  writerProfileImage?: string | null;
+  writerProfileDeleteUrl?: string | null;
+  writerProfileMeta?: StudioImageMeta | null;
+  writerEmail?: string;
+  writerFacebook?: string;
+  designation?: string;
+  address?: string;
+  phone?: string;
+  tags?: string[];
+  slug?: string | null;
+  seoTitle?: string | null;
   seoDescription?: string | null;
   status?: string;
   featured?: boolean;

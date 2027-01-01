@@ -20,14 +20,18 @@ import type {
   StudioCategoryOption,
   StudioInlineMedia,
   StudioImageMeta,
+  StudioUserArticle,
+  StudioUserArticleUpdate,
 } from '../types';
 
 const route = useRoute();
 const router = useRouter();
-const isNew = computed(() => route.name === 'studio-article-new'
-  || route.path.replace(/\/+$/, '') === '/studio/articles/new');
+const submissionMode = computed(() => route.name === 'studio-user-article-edit');
+const isNew = computed(() => !submissionMode.value && (route.name === 'studio-article-new'
+  || route.path.replace(/\/+$/, '') === '/studio/articles/new'));
 const articleId = computed(() => isNew.value ? '' : String(route.params.id || ''));
 const article = ref<StudioArticle | null>(null);
+const submission = ref<StudioUserArticle | null>(null);
 const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
@@ -64,12 +68,25 @@ const form = reactive({
   featured: false,
   slider: false,
   special: false,
+  writerName: '',
+  writerDesignation: '',
+  writerEmail: '',
+  writerFacebook: '',
+  designation: '',
+  address: '',
+  phone: '',
 });
 
-const statusOptions = [
+const statusOptions = computed(() => submissionMode.value ? [
+  { value: 'Pending', label: 'Pending' },
+  { value: 'Reviewed', label: 'Reviewed' },
+  { value: 'Approved', label: 'Approved' },
+  { value: 'Rejected', label: 'Rejected' },
+  { value: 'Published', label: 'Published' },
+] : [
   { value: 'Draft', label: 'Draft' },
   { value: 'Publish', label: 'Publish' },
-];
+]);
 const thumbnailTabs = [
   { id: 'file' as const, label: 'File Upload' },
   { id: 'url' as const, label: 'Upload by URL' },
@@ -123,8 +140,12 @@ const tagOptions = computed(() => tagSuggestions.value.map((item) => ({
 })));
 
 useMeta(() => ({
-  title: isNew.value ? 'New article' : article.value ? `Edit ${article.value.title}` : 'Edit article',
-  path: isNew.value ? '/studio/articles/new' : `/studio/articles/${articleId.value}/edit`,
+  title: submissionMode.value
+    ? `Edit ${article.value?.title || 'user article'}`
+    : isNew.value ? 'New article' : article.value ? `Edit ${article.value.title}` : 'Edit article',
+  path: submissionMode.value
+    ? `/studio/user-articles/${articleId.value}/edit`
+    : isNew.value ? '/studio/articles/new' : `/studio/articles/${articleId.value}/edit`,
   noindex: true,
 }));
 
@@ -172,10 +193,13 @@ function resetForm(): void {
   categoryCreating.value = false;
   categoryError.value = '';
   article.value = null;
+  submission.value = null;
   Object.assign(form, {
-    title: '', subtitle: '', categoryId: '', authorId: '', publishedDate: isNew.value ? todayDateInput() : '', status: 'Draft', slug: '',
+    title: '', subtitle: '', categoryId: '', authorId: '', publishedDate: isNew.value ? todayDateInput() : '', status: submissionMode.value ? 'Pending' : 'Draft', slug: '',
     image: '', imgbbDeleteUrl: '', imageMeta: {}, seoDescription: '', content: '',
     featured: false, slider: false, special: false,
+    writerName: '', writerDesignation: '', writerEmail: '', writerFacebook: '',
+    designation: '', address: '', phone: '',
   });
   tags.value = [];
   inlineMedia.value = [];
@@ -209,6 +233,18 @@ function fillForm(value: StudioArticle): void {
   lastUploadedThumbnail.value = value.image;
 }
 
+function fillSubmission(value: StudioUserArticle): void {
+  submission.value = value;
+  fillForm(value);
+  form.writerName = value.writerName;
+  form.writerDesignation = value.writerDesignation;
+  form.writerEmail = value.writerEmail;
+  form.writerFacebook = value.writerFacebook;
+  form.designation = value.designation;
+  form.address = value.address;
+  form.phone = value.phone;
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
@@ -221,14 +257,24 @@ async function load(): Promise<void> {
     return;
   }
   try {
-    const [value, referenceOptions, tagList] = await Promise.all([
-      isNew.value ? Promise.resolve(null) : studioApi.get(articleId.value),
-      studioApi.options(),
-      studioApi.tags(),
-    ]);
-    options.value = referenceOptions;
-    tagSuggestions.value = tagList.items;
-    if (value) fillForm(value);
+    if (submissionMode.value) {
+      const [value, referenceOptions] = await Promise.all([
+        studioApi.getUserArticle(articleId.value),
+        studioApi.options(),
+      ]);
+      options.value = referenceOptions;
+      tagSuggestions.value = [];
+      fillSubmission(value);
+    } else {
+      const [value, referenceOptions, tagList] = await Promise.all([
+        isNew.value ? Promise.resolve(null) : studioApi.get(articleId.value),
+        studioApi.options(),
+        studioApi.tags(),
+      ]);
+      options.value = referenceOptions;
+      tagSuggestions.value = tagList.items;
+      if (value) fillForm(value);
+    }
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
     else error.value = messageOf(cause);
@@ -290,11 +336,48 @@ function updatePayload(): StudioArticleUpdate {
   };
 }
 
+function submissionUpdatePayload(): StudioUserArticleUpdate {
+  const content = sanitizeHtml(form.content);
+  form.content = content;
+  return {
+    title: form.title.trim(),
+    contentTitle: form.subtitle,
+    thumbnail: form.image || '',
+    imgbbDeleteUrl: form.imgbbDeleteUrl || '',
+    thumbnailMeta: form.imageMeta || {},
+    inlineMedia: activeInlineMedia(),
+    content,
+    categoryId: form.categoryId || null,
+    writerName: form.writerName.trim(),
+    writerDesignation: form.writerDesignation,
+    writerEmail: form.writerEmail,
+    writerFacebook: form.writerFacebook,
+    designation: form.designation,
+    address: form.address,
+    phone: form.phone,
+    tags: [...tags.value],
+    slug: form.slug.trim(),
+    seoDescription: form.seoDescription,
+    status: form.status,
+    featured: form.featured,
+    slider: form.slider,
+    special: form.special,
+  };
+}
+
 async function save(): Promise<void> {
   error.value = '';
   notice.value = '';
   if (!form.title.trim()) {
     error.value = 'Enter an article title before saving.';
+    return;
+  }
+  if (submissionMode.value && !form.writerName.trim()) {
+    error.value = 'Enter the writer name before saving.';
+    return;
+  }
+  if (submissionMode.value && !form.content.trim()) {
+    error.value = 'Enter the article content before saving.';
     return;
   }
   if (uploader.uploading.value) {
@@ -304,15 +387,21 @@ async function save(): Promise<void> {
   if (saving.value) return;
   saving.value = true;
   try {
-    const payload = updatePayload();
-    if (isNew.value) {
-      const created = await studioApi.create(payload);
-      article.value = created;
-      notice.value = 'Article created successfully.';
-      await router.replace({ name: 'studio-article-edit', params: { id: created.id } });
-    } else if (articleId.value) {
-      fillForm(await studioApi.update(articleId.value, payload));
-      notice.value = 'Changes saved successfully.';
+    if (submissionMode.value) {
+      if (!articleId.value) return;
+      fillSubmission(await studioApi.updateUserArticle(articleId.value, submissionUpdatePayload()));
+      notice.value = 'User article changes saved successfully.';
+    } else {
+      const payload = updatePayload();
+      if (isNew.value) {
+        const created = await studioApi.create(payload);
+        article.value = created;
+        notice.value = 'Article created successfully.';
+        await router.replace({ name: 'studio-article-edit', params: { id: created.id } });
+      } else if (articleId.value) {
+        fillForm(await studioApi.update(articleId.value, payload));
+        notice.value = 'Changes saved successfully.';
+      }
     }
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 401) authRequired.value = true;
@@ -392,7 +481,7 @@ async function uploadInlineImage(file: File): Promise<string> {
 
 function publicUrl(): string {
   const value = article.value;
-  if (isNew.value || !value?.path || value.status.trim().toLowerCase() !== 'publish') return '';
+  if (submissionMode.value || isNew.value || !value?.path || value.status.trim().toLowerCase() !== 'publish') return '';
   return absoluteUrl(value.path);
 }
 
@@ -401,15 +490,15 @@ onMounted(load);
 </script>
 
 <template>
-  <StudioShell active="articles" :title="isNew ? 'New article' : 'Edit article'">
+  <StudioShell active="articles" :title="submissionMode ? 'Edit user article' : isNew ? 'New article' : 'Edit article'">
     <section aria-labelledby="edit-heading">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p class="text-xs font-bold uppercase tracking-[0.16em] text-brand">Content library</p>
-          <h2 id="edit-heading" class="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">{{ isNew ? 'New article' : 'Edit article' }}</h2>
-          <p class="mt-2 max-w-2xl text-sm text-muted sm:text-base">{{ isNew ? 'Write a draft or publish directly to the article library.' : 'Update the article details and publishing settings.' }}</p>
+          <p class="text-xs font-bold uppercase tracking-[0.16em] text-brand">{{ submissionMode ? 'Reader contributions' : 'Content library' }}</p>
+          <h2 id="edit-heading" class="mt-1 text-2xl font-extrabold text-ink sm:text-3xl">{{ submissionMode ? 'Edit user article' : isNew ? 'New article' : 'Edit article' }}</h2>
+          <p class="mt-2 max-w-2xl text-sm text-muted sm:text-base">{{ submissionMode ? 'Update the reader submission and its moderation details.' : isNew ? 'Write a draft or publish directly to the article library.' : 'Update the article details and publishing settings.' }}</p>
         </div>
-        <router-link to="/studio/articles" class="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand sm:self-auto"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to articles</router-link>
+        <router-link :to="submissionMode ? '/studio/articles?view=user' : '/studio/articles'" class="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:border-brand hover:text-brand sm:self-auto"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {{ submissionMode ? 'Back to user articles' : 'Back to articles' }}</router-link>
       </div>
 
       <div v-if="notice" class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800" role="status">{{ notice }}</div>
@@ -422,12 +511,12 @@ onMounted(load);
         <a href="/dashboard/" class="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-bold text-accentink transition hover:opacity-90"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Open editorial login</a>
       </div>
 
-      <div v-else-if="loading" class="mt-6 grid min-h-64 place-items-center rounded-2xl border border-line bg-surface text-muted shadow-card" role="status"><span><i class="fa-solid fa-spinner fa-spin mr-2 text-brand" aria-hidden="true"></i>Loading article…</span></div>
+      <div v-else-if="loading" class="mt-6 grid min-h-64 place-items-center rounded-2xl border border-line bg-surface text-muted shadow-card" role="status"><span><i class="fa-solid fa-spinner fa-spin mr-2 text-brand" aria-hidden="true"></i>{{ submissionMode ? 'Loading user article…' : 'Loading article…' }}</span></div>
 
       <form v-else-if="isNew || article" class="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]" @submit.prevent="save">
         <div class="grid gap-5">
           <section class="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
-            <h3 class="text-lg font-bold text-ink">Article content</h3>
+            <h3 class="text-lg font-bold text-ink">{{ submissionMode ? 'User article content' : 'Article content' }}</h3>
             <div class="mt-5 grid gap-5">
               <label class="grid gap-2 text-sm font-semibold text-ink2">Title <span class="text-red-600" aria-hidden="true">*</span><input v-model="form.title" type="text" required maxlength="300" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" @input="autoSlug" /></label>
               <label class="grid gap-2 text-sm font-semibold text-ink2">Subtitle<textarea v-model="form.subtitle" rows="2" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"></textarea></label>
@@ -489,13 +578,14 @@ onMounted(load);
 
         <aside class="grid content-start gap-5">
           <section class="rounded-2xl border border-line bg-surface p-5 shadow-card">
-            <h3 class="text-lg font-bold text-ink">Publishing</h3>
+            <h3 class="text-lg font-bold text-ink">{{ submissionMode ? 'Moderation' : 'Publishing' }}</h3>
             <div class="mt-5 grid gap-4">
               <div class="grid gap-2 text-sm font-semibold text-ink2">
                 <span>Status</span>
                 <ToggleButton v-model="form.status" :options="statusOptions" aria-label="Article status" :disabled="saving || imageUploading" />
               </div>
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /><span class="text-xs font-normal text-muted">Defaults to today. You can change it before publishing.</span></label>
+              <label v-if="!submissionMode" class="grid gap-2 text-sm font-semibold text-ink2">Published date<input v-model="form.publishedDate" type="date" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /><span class="text-xs font-normal text-muted">Defaults to today. You can change it before publishing.</span></label>
+              <p v-else class="text-xs font-normal text-muted">The original submission date is preserved.</p>
               <div class="grid gap-2 text-sm font-semibold text-ink2">
                 <label for="article-category">Category</label>
                 <Combobox
@@ -519,9 +609,23 @@ onMounted(load);
                   @updated="categoryUpdated"
                 />
               </div>
-              <div class="grid gap-2 text-sm font-semibold text-ink2">
+              <div v-if="!submissionMode" class="grid gap-2 text-sm font-semibold text-ink2">
                 <label for="article-author">Author</label>
                 <Combobox id="article-author" v-model="form.authorId" :options="authorOptions" placeholder="Search authors…" aria-label="Author" />
+              </div>
+              <div v-else class="grid gap-4 rounded-xl border border-line bg-soft/40 p-4">
+                <label class="grid gap-2 text-sm font-semibold text-ink2">Writer name <span class="text-red-600" aria-hidden="true">*</span><input v-model="form.writerName" type="text" required maxlength="200" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
+                <label class="grid gap-2 text-sm font-semibold text-ink2">Writer designation<input v-model="form.writerDesignation" type="text" maxlength="200" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
+                <label class="grid gap-2 text-sm font-semibold text-ink2">Writer email<input v-model="form.writerEmail" type="email" maxlength="320" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
+                <label class="grid gap-2 text-sm font-semibold text-ink2">Facebook URL<input v-model="form.writerFacebook" type="url" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="https://…" /></label>
+                <details class="text-sm font-semibold text-ink2">
+                  <summary class="cursor-pointer">Submitter details</summary>
+                  <div class="mt-3 grid gap-3 font-normal">
+                    <label class="grid gap-2">Designation<input v-model="form.designation" type="text" class="w-full rounded-xl border border-line bg-background px-3 py-2" /></label>
+                    <label class="grid gap-2">Address<textarea v-model="form.address" rows="2" class="w-full rounded-xl border border-line bg-background px-3 py-2"></textarea></label>
+                    <label class="grid gap-2">Phone<input v-model="form.phone" type="tel" class="w-full rounded-xl border border-line bg-background px-3 py-2" /></label>
+                  </div>
+                </details>
               </div>
               <label class="grid gap-2 text-sm font-semibold text-ink2">URL slug<div class="flex gap-2"><input v-model="form.slug" type="text" class="min-w-0 flex-1 rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="Generated from title" @input="markSlugTouched" /><button type="button" class="min-h-11 rounded-xl border border-line px-3 text-xs font-bold text-brand transition hover:bg-soft" @click="generateSlug">Generate</button></div><span class="text-xs font-normal text-muted">Leave blank when creating to generate it automatically.</span></label>
               <div class="grid gap-2 text-sm font-semibold text-ink2">
@@ -545,7 +649,7 @@ onMounted(load);
 
           <div class="flex flex-col gap-2 sm:flex-row lg:flex-col">
             <button type="submit" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-bold text-accentink transition hover:opacity-90 disabled:opacity-60" :disabled="saving || imageUploading || categoryCreating"><i :class="['fa-solid', saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk']" aria-hidden="true"></i>{{ saving ? 'Saving…' : isNew ? 'Create article' : 'Save changes' }}</button>
-            <router-link to="/studio/articles" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:bg-soft">Cancel</router-link>
+            <router-link :to="submissionMode ? '/studio/articles?view=user' : '/studio/articles'" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:bg-soft">Cancel</router-link>
           </div>
         </aside>
       </form>

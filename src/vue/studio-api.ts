@@ -22,6 +22,9 @@ import type {
   StudioTranslationLanguage,
   StudioTranslationPayload,
   StudioTranslationWriteResult,
+  StudioUserArticle,
+  StudioUserArticleList,
+  StudioUserArticleUpdate,
 } from './types';
 
 const SESSION_KEY = 'nc:admin-session';
@@ -112,6 +115,7 @@ async function request<T>(method: StudioMethod, path: string, body?: unknown): P
 }
 
 const articlePath = (id: string): string => `/api/studio/articles/${encodeURIComponent(id)}`;
+const userArticlePath = (id: string): string => `/api/studio/user-articles/${encodeURIComponent(id)}`;
 const writerPath = (id: string): string => `/api/studio/writers/${encodeURIComponent(id)}`;
 const bookPath = (id: string): string => `/api/studio/books/${encodeURIComponent(id)}`;
 
@@ -148,6 +152,44 @@ function updatePayload(update: StudioArticleUpdate): Record<string, unknown> {
   return payload;
 }
 
+const userDatabaseFields: Record<keyof StudioUserArticleUpdate, string> = {
+  title: 'title',
+  contentTitle: 'content_title',
+  thumbnail: 'thumbnail',
+  imgbbDeleteUrl: 'imgbb_delete_url',
+  thumbnailMeta: 'thumbnail_meta',
+  inlineMedia: 'inline_media',
+  content: 'content',
+  categoryId: 'category_id',
+  writerName: 'writer_name',
+  writerDesignation: 'writer_designation',
+  writerProfileImage: 'writer_profile_image',
+  writerProfileDeleteUrl: 'writer_profile_delete_url',
+  writerProfileMeta: 'writer_profile_meta',
+  writerEmail: 'writer_email',
+  writerFacebook: 'writer_facebook',
+  designation: 'designation',
+  address: 'address',
+  phone: 'phone',
+  tags: 'tags',
+  slug: 'slug',
+  seoTitle: 'seo_title',
+  seoDescription: 'seo_description',
+  status: 'status',
+  featured: 'is_feature',
+  slider: 'is_slider',
+  special: 'is_special_article',
+};
+
+function userArticleUpdatePayload(update: StudioUserArticleUpdate): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  for (const [field, column] of Object.entries(userDatabaseFields) as [keyof StudioUserArticleUpdate, string][]) {
+    const value = update[field];
+    if (value !== undefined) payload[column] = value;
+  }
+  return payload;
+}
+
 function categoryPayload(category: StudioCategoryUpdate): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   if (category.title !== undefined) payload.title = category.title;
@@ -165,6 +207,11 @@ export const studioApi = {
   update: (id: string, update: StudioArticleUpdate) =>
     request<StudioArticle>('PATCH', articlePath(id), updatePayload(update)),
   remove: (id: string) => request<{ ok: true; id: string }>('DELETE', articlePath(id)),
+  userArticles: () => request<StudioUserArticleList>('GET', '/api/studio/user-articles'),
+  getUserArticle: (id: string) => request<StudioUserArticle>('GET', userArticlePath(id)),
+  updateUserArticle: (id: string, update: StudioUserArticleUpdate) =>
+    request<StudioUserArticle>('PATCH', userArticlePath(id), userArticleUpdatePayload(update)),
+  removeUserArticle: (id: string) => request<{ ok: true; id: string }>('DELETE', userArticlePath(id)),
   tags: () => request<StudioTagList>('GET', '/api/studio/tags'),
   options: () => request<StudioArticleOptions>('GET', '/api/studio/article-options'),
   writers: () => request<StudioWriterList>('GET', '/api/studio/writers'),

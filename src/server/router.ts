@@ -28,6 +28,12 @@ import {
   type StudioSession,
 } from './studio.js';
 import {
+  deleteStudioUserArticle,
+  getStudioUserArticle,
+  listStudioUserArticles,
+  updateStudioUserArticle,
+} from './user-articles.js';
+import {
   assertEditableTranslationLanguage,
   getStudioTranslationExport,
   getStudioTranslationPayload,
@@ -283,6 +289,47 @@ const routes: Route[] = [
 
   {
     method: 'GET',
+    pattern: /^\/api\/studio\/user-articles$/,
+    studioAuth: true,
+    permission: 'submissions',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioUserArticles(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/user-articles\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'submissions',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioUserArticle(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/user-articles\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'submissions',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioUserArticle(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/user-articles\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'submissions',
+    handler: async ({ db, studio }, params) => ({
+      body: await deleteStudioUserArticle(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+
+  {
+    method: 'GET',
     pattern: /^\/api\/studio\/articles$/,
     studioAuth: true,
     permission: 'blogs',
@@ -316,6 +363,7 @@ const routes: Route[] = [
     pattern: /^\/api\/studio\/article-options$/,
     studioAuth: true,
     permission: 'blogs',
+    additionalPermissions: ['submissions'],
     handler: async ({ db, studio }) => ({
       body: await listStudioArticleOptions(db, studio as StudioSession),
       cache: 0,

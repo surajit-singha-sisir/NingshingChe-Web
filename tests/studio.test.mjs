@@ -27,6 +27,18 @@ const articleRow = {
   published_date: '2026-12-01', created_at: '2026-12-01T00:00:00Z', seo_description: '', status: 'Draft',
 };
 
+const submissionRow = {
+  id: 'submission-1', title: 'Reader title', content_title: 'Reader subtitle',
+  thumbnail: 'https://images.example.test/reader.jpg', content: '<p>Reader body</p>',
+  category_id: 'category-1', writer_name: 'Reader Writer', writer_designation: 'Contributor',
+  writer_profile_image: '', writer_profile_delete_url: '', writer_profile_meta: {},
+  writer_email: 'reader@example.test', writer_facebook: '', designation: '', address: '', phone: '',
+  imgbb_delete_url: '', thumbnail_meta: {}, inline_media: [], tags: ['reader'], slug: 'reader-title',
+  is_slider: false, is_feature: false, is_special_article: false,
+  created_at: '2026-12-03T10:25:30Z', updated_at: '2026-12-03T12:47:39Z', reviewed_at: null,
+  converted_blog_id: null, user_id: 'reader-1', seo_title: '', seo_description: '', status: 'Pending',
+};
+
 function call(method, route, options = {}) {
   return handle({
     method, path: route, query: {}, body: options.body,
@@ -52,6 +64,10 @@ function stub(reply) {
 const validSession = {
   ok: true, expires_at: '2099-01-01T00:00:00Z',
   user: { id: 'user-1', username: 'editor', role: 'Editor', permissions: ['blogs'] },
+};
+const submissionSession = {
+  ...validSession,
+  user: { ...validSession.user, permissions: ['submissions'] },
 };
 
 test('studio article reads require a retained session', async () => {
@@ -653,4 +669,100 @@ test('ImgBB upload fails closed when its server variable is missing or permissio
     assert.equal(response.status, 403);
     assert.equal(forbiddenStub.calls.some((entry) => entry.url.includes('imgbb.com')), false);
   } finally { forbiddenStub.restore(); }
+});
+
+test('user article routes require a retained session and the submissions permission', async () => {
+  const anonymous = await call('GET', '/api/studio/user-articles');
+  assert.equal(anonymous.status, 401);
+
+  const stubbed = stub(validSession);
+  try {
+    const response = await call('GET', '/api/studio/user-articles', { headers: sessionHeaders });
+    assert.equal(response.status, 403);
+    assert.equal(stubbed.calls.length, 1, 'a forbidden request must not read submissions');
+  } finally { stubbed.restore(); }
+});
+
+test('user article list reads every submitted_blogs page without reader filters or a 30-row cap', async () => {
+  const { content: _content, inline_media: _inlineMedia, thumbnail_meta: _thumbnailMeta, ...listRow } = submissionRow;
+  const allRows = Array.from({ length: 62 }, (_, index) => ({
+    ...listRow,
+    id: `submission-${index + 1}`,
+    title: `Reader article ${index + 1}`,
+    user_id: `reader-${index % 3}`,
+    status: index % 2 ? 'Pending' : 'Published',
+  }));
+  const offsets = [];
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return submissionSession;
+    const parsed = new URL(url);
+    assert.ok(parsed.pathname.endsWith('/rest/v1/submitted_blogs'));
+    assert.equal(parsed.searchParams.get('user_id'), null);
+    assert.equal(parsed.searchParams.get('status'), null);
+    assert.ok(!parsed.searchParams.get('select').split(',').includes('content'));
+    const offset = Number(parsed.searchParams.get('offset') || 0);
+    offsets.push(offset);
+    return allRows.slice(offset, offset + 50);
+  });
+  try {
+    const response = await call('GET', '/api/studio/user-articles', { headers: sessionHeaders });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.total, 62);
+    assert.equal(response.body.items.length, 62);
+    assert.equal(response.body.items[0].content, '');
+    assert.equal(response.body.items[0].writerName, 'Reader Writer');
+    assert.deepEqual(offsets, [0, 50, 62]);
+    assert.ok(stubbed.calls.filter((entry) => entry.url.includes('/rest/v1/submitted_blogs'))
+      .every((entry) => new URL(entry.url).searchParams.get('limit') === '200'));
+  } finally { stubbed.restore(); }
+});
+
+test('user article updates are allow-listed and always patch submitted_blogs', async () => {
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return submissionSession;
+    return [{ ...submissionRow, title: 'Changed reader title' }];
+  });
+  try {
+    const response = await call('PATCH', '/api/studio/user-articles/submission-1', {
+      headers: sessionHeaders,
+      body: {
+        title: 'Changed reader title', content_title: 'Updated subtitle', writer_name: 'Updated Writer',
+        status: 'Reviewed', user_id: 'attacker', converted_blog_id: 'attacker', created_at: 'attacker', unknown: 'discard',
+      },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.title, 'Changed reader title');
+    const patch = stubbed.calls.find((entry) => entry.init.method === 'PATCH');
+    assert.ok(patch);
+    assert.ok(new URL(patch.url).pathname.endsWith('/rest/v1/submitted_blogs'));
+    assert.equal(new URL(patch.url).searchParams.get('id'), 'eq.submission-1');
+    assert.deepEqual(JSON.parse(patch.init.body), {
+      title: 'Changed reader title', content_title: 'Updated subtitle', writer_name: 'Updated Writer', status: 'Reviewed',
+    });
+    assert.ok(!stubbed.calls.some((entry) => new URL(entry.url).pathname.endsWith('/rest/v1/blogs')));
+  } finally { stubbed.restore(); }
+});
+
+test('user article deletion is confined to submitted_blogs and validates moderation status', async () => {
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return submissionSession;
+    if (init.method === 'DELETE') return [{ id: 'submission-1' }];
+    return [submissionRow];
+  });
+  try {
+    const invalid = await call('PATCH', '/api/studio/user-articles/submission-1', {
+      headers: sessionHeaders, body: { status: 'Publish' },
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal(stubbed.calls.some((entry) => entry.init.method === 'PATCH'), false);
+
+    const response = await call('DELETE', '/api/studio/user-articles/submission-1', { headers: sessionHeaders });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body, { ok: true, id: 'submission-1' });
+    const remove = stubbed.calls.find((entry) => entry.init.method === 'DELETE');
+    assert.ok(remove);
+    assert.ok(new URL(remove.url).pathname.endsWith('/rest/v1/submitted_blogs'));
+    assert.equal(new URL(remove.url).searchParams.get('id'), 'eq.submission-1');
+    assert.ok(!stubbed.calls.some((entry) => new URL(entry.url).pathname.endsWith('/rest/v1/blogs')));
+  } finally { stubbed.restore(); }
 });

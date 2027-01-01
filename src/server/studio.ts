@@ -570,7 +570,7 @@ const STRING_FIELDS = [
   'author_name', 'author_image', 'slug', 'seo_description', 'status', 'imgbb_delete_url',
 ] as const;
 
-function jsonObject(value: unknown, field: string): Record<string, unknown> {
+export function jsonObject(value: unknown, field: string): Record<string, unknown> {
   if (value === null) return {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw badRequest(`${field} must be an object.`);
@@ -581,7 +581,7 @@ function jsonObject(value: unknown, field: string): Record<string, unknown> {
   return record;
 }
 
-function inlineMedia(value: unknown): Record<string, unknown>[] {
+export function inlineMedia(value: unknown): Record<string, unknown>[] {
   if (value === null) return [];
   if (!Array.isArray(value) || value.length > 100) throw badRequest('inline_media must be an array of at most 100 images.');
   const fields = ['url', 'display_url', 'delete_url', 'filename', 'mime', 'provider', 'uploaded_at'] as const;
