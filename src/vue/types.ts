@@ -153,6 +153,68 @@ export interface StudioBookInput {
 }
 export type StudioBookUpdate = Partial<StudioBookInput>;
 
+export type StudioMusicStatus = 'Pending' | 'Published' | 'Rejected';
+export type StudioMusicFileProvider = 'url' | 'supabase-storage';
+export interface StudioMusicTrack {
+  id: string;
+  title: string;
+  bnTitle: string;
+  artist: string;
+  bnArtist: string;
+  album: string;
+  bnAlbum: string;
+  genre: string;
+  description: string;
+  lyrics: string;
+  videoLink: string;
+  thumbnailUrl: string;
+  thumbnailMeta: StudioImageMeta;
+  artistImage: string;
+  artistDescription: string;
+  albumImage: string;
+  albumDescription: string;
+  audioUrl: string;
+  fileProvider: StudioMusicFileProvider;
+  fileStoragePath: string;
+  fileSizeMb: number;
+  durationSeconds: number;
+  sortOrder: number;
+  status: StudioMusicStatus;
+  uploaderName: string;
+  loveCount: number;
+  viewsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface StudioMusicList { items: StudioMusicTrack[]; total: number }
+export interface StudioMusicInput {
+  title: string;
+  bnTitle?: string;
+  artist?: string;
+  bnArtist?: string;
+  album?: string;
+  bnAlbum?: string;
+  genre?: string;
+  description?: string;
+  lyrics?: string;
+  videoLink?: string;
+  thumbnailUrl?: string;
+  imgbbDeleteUrl?: string;
+  thumbnailMeta?: StudioImageMeta | null;
+  artistImage?: string;
+  artistDescription?: string;
+  albumImage?: string;
+  albumDescription?: string;
+  audioUrl?: string;
+  fileProvider?: StudioMusicFileProvider;
+  fileStoragePath?: string;
+  fileSizeMb?: number;
+  durationSeconds?: number;
+  sortOrder?: number;
+  status?: StudioMusicStatus;
+}
+export type StudioMusicUpdate = Partial<StudioMusicInput>;
+
 export interface StudioWriter {
   id: string;
   name: string;

@@ -13,6 +13,13 @@ import {
   updateStudioBook,
 } from './books.js';
 import {
+  createStudioMusic,
+  deleteStudioMusic,
+  getStudioMusic,
+  listStudioMusic,
+  updateStudioMusic,
+} from './music.js';
+import {
   createStudioArticle,
   createStudioCategory,
   deleteStudioArticle,
@@ -289,6 +296,57 @@ const routes: Route[] = [
 
   {
     method: 'GET',
+    pattern: /^\/api\/studio\/music$/,
+    studioAuth: true,
+    permission: 'music',
+    handler: async ({ db, studio }) => {
+      const items = await listStudioMusic(db, studio as StudioSession);
+      return { body: { items, total: items.length }, cache: 0 };
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/music$/,
+    studioAuth: true,
+    permission: 'music',
+    handler: async ({ db, env, req, studio }) => ({
+      body: await createStudioMusic(db, env, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/music\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'music',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioMusic(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/music\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'music',
+    handler: async ({ db, env, req, studio }, params) => ({
+      body: await updateStudioMusic(db, env, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/music\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'music',
+    handler: async ({ db, env, studio }, params) => ({
+      body: await deleteStudioMusic(db, env, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+
+  {
+    method: 'GET',
     pattern: /^\/api\/studio\/user-articles$/,
     studioAuth: true,
     permission: 'submissions',
@@ -404,7 +462,7 @@ const routes: Route[] = [
     pattern: /^\/api\/studio\/uploads\/imgbb$/,
     studioAuth: true,
     permission: 'blogs',
-    additionalPermissions: ['categories', 'books'],
+    additionalPermissions: ['categories', 'books', 'music'],
     handler: async ({ env, req }) => ({ body: await uploadImgbbImage(env, req.body), cache: 0 }),
   },
   {

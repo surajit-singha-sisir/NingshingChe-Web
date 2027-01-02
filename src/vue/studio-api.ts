@@ -9,6 +9,10 @@ import type {
   StudioBookInput,
   StudioBookList,
   StudioBookUpdate,
+  StudioMusicInput,
+  StudioMusicList,
+  StudioMusicTrack,
+  StudioMusicUpdate,
   StudioCategory,
   StudioCategoryInput,
   StudioCategoryList,
@@ -118,6 +122,7 @@ const articlePath = (id: string): string => `/api/studio/articles/${encodeURICom
 const userArticlePath = (id: string): string => `/api/studio/user-articles/${encodeURIComponent(id)}`;
 const writerPath = (id: string): string => `/api/studio/writers/${encodeURIComponent(id)}`;
 const bookPath = (id: string): string => `/api/studio/books/${encodeURIComponent(id)}`;
+const musicPath = (id: string): string => `/api/studio/music/${encodeURIComponent(id)}`;
 
 const databaseFields: Record<keyof StudioArticleUpdate, string> = {
   title: 'title',
@@ -225,6 +230,12 @@ export const studioApi = {
   updateBook: (id: string, book: StudioBookUpdate) =>
     request<StudioBook>('PATCH', bookPath(id), book),
   removeBook: (id: string) => request<{ ok: true; id: string; storageDeleted: boolean | null }>('DELETE', bookPath(id)),
+  music: () => request<StudioMusicList>('GET', '/api/studio/music'),
+  getMusic: (id: string) => request<StudioMusicTrack>('GET', musicPath(id)),
+  createMusic: (music: StudioMusicInput) => request<StudioMusicTrack>('POST', '/api/studio/music', music),
+  updateMusic: (id: string, music: StudioMusicUpdate) =>
+    request<StudioMusicTrack>('PATCH', musicPath(id), music),
+  removeMusic: (id: string) => request<{ ok: true; id: string; storageDeleted: boolean | null }>('DELETE', musicPath(id)),
   uploadWriterImage: (input: ImgbbUploadInput) =>
     request<ImgbbUploadResult>('POST', '/api/studio/writers/upload', input),
   categories: () => request<StudioCategoryList>('GET', '/api/studio/categories'),
