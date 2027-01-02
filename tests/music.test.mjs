@@ -9,6 +9,7 @@ const out = path.join(root, '.tmp-api', 'server');
 if (!fs.existsSync(path.join(out, 'router.js'))) throw new Error('Run npm run test:api first');
 const { handle } = await import(new URL(`file://${path.join(out, 'router.js')}`).href);
 const { readEnv } = await import(new URL(`file://${path.join(out, 'env.js')}`).href);
+const { parseYouTubeUrl } = await import(new URL(`file://${path.join(root, '.tmp-api', 'shared', 'youtube.js')}`).href);
 
 const env = readEnv({
   SUPABASE_URL: 'https://example.supabase.co',
@@ -54,7 +55,7 @@ function track(overrides = {}) {
   return {
     id: 'track-1', title: 'Song One', bn_title: 'গান এক', artist: 'Artist One', bn_artist: 'শিল্পী এক',
     album: 'Album One', bn_album: 'অ্যালবাম এক', genre: 'ভজন', description: 'A song description',
-    lyrics: 'First line\nSecond line', video_link: 'https://example.test/video',
+    lyrics: 'First line\nSecond line', video_link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
     thumbnail_url: 'https://images.example.test/cover.jpg', imgbb_delete_url: '', image_meta: {},
     artist_image: 'https://images.example.test/artist.jpg', artist_description: 'Artist bio',
     album_image: 'https://images.example.test/album.jpg', album_description: 'Album bio',
@@ -293,6 +294,9 @@ test('invalid music input is rejected before a database write', async () => {
     const cases = [
       { title: ' ' },
       { title: 'Bad URL', audioUrl: 'javascript:alert(1)' },
+      { title: 'Other video host', audioUrl: 'https://example.test/song.mp3', videoLink: 'https://vimeo.com/12345' },
+      { title: 'Lookalike host', audioUrl: 'https://example.test/song.mp3', videoLink: 'https://youtube.com.example.test/watch?v=dQw4w9WgXcQ' },
+      { title: 'Missing video id', audioUrl: 'https://example.test/song.mp3', videoLink: 'https://www.youtube.com/watch' },
       { title: 'Bad path', fileProvider: 'supabase-storage', fileStoragePath: '../secret.mp3' },
       { title: 'Missing audio' },
       { title: 'Bad status', audioUrl: 'https://example.test/song.mp3', status: 'Draft' },
@@ -303,6 +307,45 @@ test('invalid music input is rejected before a database write', async () => {
       assert.equal(response.status, 400, JSON.stringify(body));
     }
     assert.equal(writes, 0);
+  } finally { stubbed.restore(); }
+});
+
+test('YouTube previews use a privacy-enhanced embed and never another host', () => {
+  const video = parseYouTubeUrl('https://www.youtube.com/shorts/dQw4w9WgXcQ');
+  assert.equal(video?.embedUrl, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  assert.equal(video?.thumbnailUrl, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+  assert.equal(parseYouTubeUrl('https://www.facebook.com/watch/?v=123456'), null);
+  assert.equal(parseYouTubeUrl('https://vimeo.com/12345'), null);
+});
+
+test('music video links accept supported YouTube URLs and preserve the original', async () => {
+  const inserted = [];
+  const stubbed = stub((url, init) => {
+    if (url.includes('/rpc/dashboard_session')) return session;
+    if (url.includes('/rest/v1/music_tracks') && init.method === 'POST') {
+      inserted.push(JSON.parse(init.body));
+      return [{ ...track(), ...inserted.at(-1) }];
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  const links = [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://youtu.be/dQw4w9WgXcQ',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ',
+    'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+    'https://www.youtube.com/live/dQw4w9WgXcQ',
+  ];
+  try {
+    for (const videoLink of links) {
+      const response = await call('POST', '/api/studio/music', {
+        headers: sessionHeaders,
+        body: { title: 'Video track', audioUrl: 'https://example.test/song.mp3', videoLink },
+      });
+      assert.equal(response.status, 200, `${videoLink}: ${JSON.stringify(response.body)}`);
+      assert.equal(response.body.videoLink, videoLink);
+    }
+    assert.equal(inserted.length, links.length);
+    assert.deepEqual(inserted.map((row) => row.video_link), links);
   } finally { stubbed.restore(); }
 });
 

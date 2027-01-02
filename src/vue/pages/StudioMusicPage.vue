@@ -8,6 +8,7 @@ import { useMeta } from '../composables/useMeta';
 import { useToast } from '../composables/useToast';
 import { useImgbbUploader } from '../composables/useImgbbUploader';
 import { hasStudioSession, studioApi } from '../studio-api';
+import { parseYouTubeUrl } from '../../shared/youtube';
 import {
   audioFileError,
   discardStudioAudio,
@@ -180,6 +181,10 @@ const audioUrlTouched = ref(false);
 const audioNotice = ref('');
 const audioError = ref('');
 const audioPreviewUrl = computed(() => pendingAudioUrl.value || form.audioUrl);
+const videoPreview = computed(() => parseYouTubeUrl(form.videoLink));
+const videoLinkError = computed(() => form.videoLink.trim() && !videoPreview.value
+  ? 'Enter a valid YouTube video URL (YouTube is the only supported video host).'
+  : '');
 const keepingStoredAudio = computed(() => currentTrack.value?.fileProvider === 'supabase-storage' && Boolean(currentTrack.value.fileStoragePath));
 const coverDeleteUrl = ref('');
 const coverMeta = ref<StudioImageMeta>({});
@@ -544,6 +549,10 @@ async function saveMusic(): Promise<void> {
     editorError.value = 'Track title is required.';
     return;
   }
+  if (form.videoLink.trim() && !videoPreview.value) {
+    editorError.value = 'Enter a valid YouTube video URL. YouTube is the only supported video host.';
+    return;
+  }
   if (sourceTab.value === 'url' && !form.audioUrl.trim()) {
     editorError.value = 'Enter an external audio URL or choose Upload audio.';
     return;
@@ -816,7 +825,18 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="grid gap-4 md:grid-cols-2">
-            <label class="grid gap-2 text-sm font-bold text-ink">Video link (raw URL)<textarea v-model="form.videoLink" rows="2" maxlength="2048" spellcheck="false" placeholder="https://youtube.com/watch?v=…" class="rounded-xl border border-line bg-background px-3 py-2 font-mono text-sm font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
+            <div class="grid gap-4">
+              <label class="grid gap-2 text-sm font-bold text-ink">Video link (YouTube only)<textarea v-model="form.videoLink" rows="2" maxlength="2048" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…" class="rounded-xl border border-line bg-background px-3 py-2 font-mono text-sm font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
+              <p class="text-xs font-normal text-muted">Watch, shortened, embed, Shorts, and live YouTube links are supported.</p>
+              <p v-if="videoLinkError" class="text-xs font-normal text-red-600" role="alert">{{ videoLinkError }}</p>
+              <div v-if="videoPreview" class="overflow-hidden rounded-xl border border-line bg-black">
+                <iframe :src="videoPreview.embedUrl" title="YouTube video preview" class="aspect-video w-full border-0" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                <div class="flex items-center justify-between gap-3 bg-surface px-3 py-2 text-xs">
+                  <span class="font-bold text-muted">YouTube preview</span>
+                  <a :href="videoPreview.url" target="_blank" rel="noopener noreferrer" class="font-bold text-brand">Open original <i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i></a>
+                </div>
+              </div>
+            </div>
             <label class="grid gap-2 text-sm font-bold text-ink">Description (raw text)<textarea v-model="form.description" rows="4" maxlength="10000" placeholder="Raw description…" class="rounded-xl border border-line bg-background px-3 py-2 font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
           </div>
           <label class="grid gap-2 text-sm font-bold text-ink">Lyrics<textarea v-model="form.lyrics" rows="7" maxlength="50000" placeholder="Song lyrics…" class="rounded-xl border border-line bg-background px-3 py-2 font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>

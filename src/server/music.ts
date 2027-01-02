@@ -3,6 +3,7 @@ import { readKey, type Env } from './env.js';
 import { badRequest, forbidden, notFound } from './errors.js';
 import { nfc, plainText } from './format.js';
 import { hasDashboardPermission, type StudioSession } from './studio.js';
+import { parseYouTubeUrl } from '../shared/youtube.js';
 
 export type StudioMusicStatus = 'Pending' | 'Published' | 'Rejected';
 export type StudioMusicFileProvider = 'url' | 'supabase-storage';
@@ -293,6 +294,14 @@ function urlField(value: unknown, field: string, required = false): string {
   return clean;
 }
 
+function youtubeField(value: unknown): string {
+  const clean = urlField(value, 'videoLink');
+  if (clean && !parseYouTubeUrl(clean)) {
+    throw badRequest('videoLink must be a valid YouTube video URL.');
+  }
+  return clean;
+}
+
 function numberField(value: unknown, field: string, integer: boolean, max: number): number {
   if (value === undefined || value === null || value === '') return 0;
   if (typeof value !== 'number' || !Number.isFinite(value)) throw badRequest(`${field} must be a number.`);
@@ -377,7 +386,7 @@ function musicValues(input: Record<string, unknown>, env: Env): Record<string, u
     genre: textField(input, 'genre', 500),
     description: plainText(textField(input, 'description', 10_000, false, false), null),
     lyrics: textField(input, 'lyrics', 50_000, false, false),
-    video_link: urlField(input.videoLink, 'videoLink'),
+    video_link: youtubeField(input.videoLink),
     thumbnail_url: urlField(input.thumbnailUrl, 'thumbnailUrl'),
     imgbb_delete_url: urlField(input.imgbbDeleteUrl, 'imgbbDeleteUrl'),
     image_meta: metadataField(input.thumbnailMeta),
