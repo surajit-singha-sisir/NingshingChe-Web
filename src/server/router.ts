@@ -17,6 +17,7 @@ import {
   deleteStudioMusic,
   getStudioMusic,
   listStudioMusic,
+  listStudioMusicOptions,
   updateStudioMusic,
 } from './music.js';
 import {
@@ -311,6 +312,16 @@ const routes: Route[] = [
     permission: 'music',
     handler: async ({ db, env, req, studio }) => ({
       body: await createStudioMusic(db, env, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/music\/options$/,
+    studioAuth: true,
+    permission: 'music',
+    handler: async ({ db, studio }) => ({
+      body: await listStudioMusicOptions(db, studio as StudioSession),
       cache: 0,
     }),
   },

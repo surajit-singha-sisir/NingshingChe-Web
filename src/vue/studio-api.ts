@@ -11,6 +11,7 @@ import type {
   StudioBookUpdate,
   StudioMusicInput,
   StudioMusicList,
+  StudioMusicOptions,
   StudioMusicTrack,
   StudioMusicUpdate,
   StudioCategory,
@@ -231,6 +232,7 @@ export const studioApi = {
     request<StudioBook>('PATCH', bookPath(id), book),
   removeBook: (id: string) => request<{ ok: true; id: string; storageDeleted: boolean | null }>('DELETE', bookPath(id)),
   music: () => request<StudioMusicList>('GET', '/api/studio/music'),
+  musicOptions: () => request<StudioMusicOptions>('GET', '/api/studio/music/options'),
   getMusic: (id: string) => request<StudioMusicTrack>('GET', musicPath(id)),
   createMusic: (music: StudioMusicInput) => request<StudioMusicTrack>('POST', '/api/studio/music', music),
   updateMusic: (id: string, music: StudioMusicUpdate) =>

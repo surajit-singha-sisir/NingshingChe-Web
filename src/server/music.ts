@@ -39,6 +39,19 @@ export interface StudioMusicTrack {
   updatedAt: string;
 }
 
+export interface StudioMusicOption {
+  value: string;
+  bnValue: string;
+  image: string;
+  description: string;
+}
+
+export interface StudioMusicOptions {
+  artists: StudioMusicOption[];
+  albums: StudioMusicOption[];
+  categories: StudioMusicOption[];
+}
+
 interface StudioMusicRow {
   id: string;
   title?: string | null;
@@ -80,7 +93,29 @@ const MUSIC_COLUMNS = [
   'file_provider', 'file_storage_path', 'file_size_mb', 'duration_seconds', 'sort_order',
   'status', 'uploader_name', 'love_count', 'views_count', 'created_at', 'updated_at',
 ].join(',');
+const MUSIC_OPTION_COLUMNS = 'artist,bn_artist,artist_image,artist_description,album,bn_album,album_image,album_description,genre,thumbnail_url';
+const CATEGORY_OPTION_COLUMNS = 'id,title,sub_title,thumbnail';
 const hasOwn = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
+
+interface StudioMusicOptionRow {
+  artist?: string | null;
+  bn_artist?: string | null;
+  artist_image?: string | null;
+  artist_description?: string | null;
+  album?: string | null;
+  bn_album?: string | null;
+  album_image?: string | null;
+  album_description?: string | null;
+  genre?: string | null;
+  thumbnail_url?: string | null;
+}
+
+interface StudioCategoryOptionRow {
+  id: string;
+  title?: string | null;
+  sub_title?: string | null;
+  thumbnail?: string | null;
+}
 
 /** Browser field names and the database aliases accepted by the old dashboard. */
 const fieldAliases: Record<string, string> = {
@@ -398,6 +433,104 @@ export async function listStudioMusic(db: Db, session: StudioSession): Promise<S
     if (result.total !== null && rows.length >= result.total) break;
   }
   return rows.map(toStudioMusic);
+}
+
+function optionKey(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+function addMusicOption(
+  target: Map<string, StudioMusicOption>,
+  value: unknown,
+  bnValue: unknown,
+  image: unknown,
+  description: unknown,
+): void {
+  const clean = nfc(typeof value === 'string' ? value : '');
+  if (!clean) return;
+  const key = optionKey(clean);
+  const bn = nfc(typeof bnValue === 'string' ? bnValue : '');
+  const imageUrl = nfc(typeof image === 'string' ? image : '');
+  const descriptionText = nfc(typeof description === 'string' ? description : '');
+  const current = target.get(key);
+  if (!current) {
+    target.set(key, { value: clean, bnValue: bn, image: imageUrl, description: descriptionText });
+    return;
+  }
+  // Keep the first display name, but fill in metadata missing from that row.
+  if (!current.bnValue && bn) current.bnValue = bn;
+  if (!current.image && imageUrl) current.image = imageUrl;
+  if (!current.description && descriptionText) current.description = descriptionText;
+}
+
+function sortedMusicOptions(target: Map<string, StudioMusicOption>): StudioMusicOption[] {
+  return [...target.values()].sort((left, right) =>
+    left.value.localeCompare(right.value, undefined, { sensitivity: 'base' }));
+}
+
+async function readAllOptionRows<T>(
+  db: Db,
+  table: 'music_tracks' | 'categories',
+  select: string,
+  order: string,
+  session: StudioSession,
+): Promise<T[]> {
+  const rows: T[] = [];
+  const pageSize = 200;
+  let offset = 0;
+  while (true) {
+    const result = await db.select<T>(table, {
+      select,
+      order,
+      limit: pageSize,
+      offset,
+      count: true,
+      session: session.sid,
+    });
+    if (!result.rows.length) break;
+    rows.push(...result.rows);
+    offset += result.rows.length;
+    if (result.total !== null && rows.length >= result.total) break;
+  }
+  return rows;
+}
+
+/** Distinct editor choices and the saved metadata used to autofill the form. */
+export async function listStudioMusicOptions(db: Db, session: StudioSession): Promise<StudioMusicOptions> {
+  assertMusicPermission(session);
+  const [musicRows, categoryRows] = await Promise.all([
+    readAllOptionRows<StudioMusicOptionRow>(
+      db, 'music_tracks', MUSIC_OPTION_COLUMNS, 'created_at.desc', session,
+    ),
+    readAllOptionRows<StudioCategoryOptionRow>(
+      db, 'categories', CATEGORY_OPTION_COLUMNS, 'title.asc,id.asc', session,
+    ),
+  ]);
+  const artists = new Map<string, StudioMusicOption>();
+  const albums = new Map<string, StudioMusicOption>();
+  const categories = new Map<string, StudioMusicOption>();
+
+  for (const row of categoryRows) {
+    addMusicOption(categories, row.title, '', row.thumbnail, row.sub_title);
+  }
+  for (const row of musicRows) {
+    addMusicOption(artists, row.artist, row.bn_artist, row.artist_image, row.artist_description);
+    addMusicOption(albums, row.album, row.bn_album, row.album_image, row.album_description);
+    const genres = nfc(row.genre).split(/[,;\n]+/).map((value) => value.trim()).filter(Boolean);
+    for (const genre of genres) {
+      // A real category keeps its own thumbnail. Only genre-only choices use
+      // a track cover as their saved artwork fallback.
+      if (!categories.has(optionKey(genre))) {
+        addMusicOption(categories, genre, '', row.thumbnail_url, '');
+      }
+    }
+  }
+
+  return {
+    artists: sortedMusicOptions(artists),
+    albums: sortedMusicOptions(albums),
+    categories: sortedMusicOptions(categories),
+  };
 }
 
 export async function createStudioMusic(

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import DataTable from '../components/dashboard/DataTable.vue';
+import MusicCombobox from '../components/dashboard/MusicCombobox.vue';
 import StudioShell from '../components/dashboard/StudioShell.vue';
 import { ApiError } from '../api';
 import { useMeta } from '../composables/useMeta';
@@ -17,6 +18,7 @@ import type { DataTableColumn } from '../dashboard';
 import type {
   StudioImageMeta,
   StudioMusicInput,
+  StudioMusicOption,
   StudioMusicStatus,
   StudioMusicTrack,
 } from '../types';
@@ -41,13 +43,15 @@ interface MusicFormState {
   albumDescription: string;
   audioUrl: string;
   fileStoragePath: string;
-  fileSizeMb: number;
   durationSeconds: number;
   sortOrder: number;
   status: StudioMusicStatus;
 }
 
 const tracks = ref<StudioMusicTrack[]>([]);
+const artistOptions = ref<StudioMusicOption[]>([]);
+const albumOptions = ref<StudioMusicOption[]>([]);
+const categoryOptions = ref<StudioMusicOption[]>([]);
 const loading = ref(true);
 const error = ref('');
 const authRequired = ref(false);
@@ -63,7 +67,7 @@ const columns: DataTableColumn[] = [
   { key: 'title', label: 'Track', sortable: true },
   { key: 'artist', label: 'Artist', sortable: true },
   { key: 'album', label: 'Album' },
-  { key: 'genre', label: 'Genre' },
+  { key: 'genre', label: 'Category' },
   { key: 'durationSeconds', label: 'Duration', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
   { key: 'actions', label: 'Action', class: 'text-right' },
@@ -131,8 +135,15 @@ async function load(): Promise<void> {
     return;
   }
   try {
-    const result = await studioApi.music();
-    if (request === loadSequence) tracks.value = result.items;
+    const [musicResult, optionsResult] = await Promise.all([
+      studioApi.music(),
+      studioApi.musicOptions(),
+    ]);
+    if (request !== loadSequence) return;
+    tracks.value = musicResult.items;
+    artistOptions.value = optionsResult.artists;
+    albumOptions.value = optionsResult.albums;
+    categoryOptions.value = optionsResult.categories;
   } catch (cause) {
     if (request !== loadSequence) return;
     tracks.value = [];
@@ -152,7 +163,7 @@ const form = reactive<MusicFormState>({
   title: '', bnTitle: '', artist: '', bnArtist: '', album: '', bnAlbum: '', genre: '',
   description: '', lyrics: '', videoLink: '', thumbnailUrl: '', artistImage: '',
   artistDescription: '', albumImage: '', albumDescription: '', audioUrl: '',
-  fileStoragePath: '', fileSizeMb: 0, durationSeconds: 0, sortOrder: 0, status: 'Published',
+  fileStoragePath: '', durationSeconds: 0, sortOrder: 0, status: 'Published',
 });
 const sourceTab = ref<'upload' | 'url'>('upload');
 const sourceTabs = [
@@ -160,33 +171,133 @@ const sourceTabs = [
   { id: 'url' as const, label: 'External URL' },
 ];
 const pendingAudio = ref<File | null>(null);
+const urlAudioDraft = ref('');
+const pendingAudioUrl = ref('');
+let pendingAudioProbe: Promise<number> | null = null;
+let audioProbeSequence = 0;
+let audioUrlTimer: ReturnType<typeof setTimeout> | undefined;
+const audioUrlTouched = ref(false);
 const audioNotice = ref('');
 const audioError = ref('');
+const audioPreviewUrl = computed(() => pendingAudioUrl.value || form.audioUrl);
 const keepingStoredAudio = computed(() => currentTrack.value?.fileProvider === 'supabase-storage' && Boolean(currentTrack.value.fileStoragePath));
 const coverDeleteUrl = ref('');
 const coverMeta = ref<StudioImageMeta>({});
 const coverTouched = ref(false);
+const coverAutofill = ref(false);
 const uploader = useImgbbUploader(studioApi.uploadImage);
 const imageUploading = computed(() => uploader.uploading.value);
 const imageError = computed(() => uploader.error.value);
 
-function selectSource(id: 'upload' | 'url'): void {
-  sourceTab.value = id;
-  pendingAudio.value = null;
-  audioNotice.value = '';
-  audioError.value = '';
-  editorError.value = '';
+const sortOrderOptions = computed(() => {
+  const values = new Set<number>([0]);
+  for (let order = 1; order <= 100; order += 1) values.add(order);
+  if (Number.isFinite(form.sortOrder)) values.add(form.sortOrder);
+  for (const track of tracks.value) {
+    if (Number.isFinite(track.sortOrder)) values.add(track.sortOrder);
+  }
+  return [...values].sort((left, right) => left - right);
+});
+
+function ensureOption(list: StudioMusicOption[], option: StudioMusicOption): void {
+  const key = option.value.trim().toLocaleLowerCase();
+  const existing = list.find((item) => item.value.trim().toLocaleLowerCase() === key);
+  if (!existing) {
+    list.push(option);
+    return;
+  }
+  if (!existing.bnValue && option.bnValue) existing.bnValue = option.bnValue;
+  if (!existing.image && option.image) existing.image = option.image;
+  if (!existing.description && option.description) existing.description = option.description;
+}
+
+function resetAudioFields(): void {
+  form.audioUrl = '';
+  form.fileStoragePath = '';
+  form.durationSeconds = 0;
 }
 
 function setAudioFromTrack(track?: StudioMusicTrack): void {
   form.audioUrl = track?.audioUrl || '';
   form.fileStoragePath = track?.fileStoragePath || '';
-  form.fileSizeMb = track?.fileSizeMb || 0;
   form.durationSeconds = track?.durationSeconds || 0;
-  sourceTab.value = track ? (track.fileProvider === 'supabase-storage' ? 'upload' : 'url') : 'upload';
+}
+
+function restoreAudioForSource(): void {
+  if (sourceTab.value === 'upload') {
+    // A Storage row can keep its existing object. A URL row must choose a file
+    // before it can be saved as Storage; its URL draft remains untouched.
+    if (currentTrack.value?.fileProvider === 'supabase-storage') setAudioFromTrack(currentTrack.value);
+    else resetAudioFields();
+    return;
+  }
+  form.fileStoragePath = '';
+  form.audioUrl = urlAudioDraft.value;
+  const track = currentTrack.value;
+  form.durationSeconds = track?.fileProvider === 'url' && urlAudioDraft.value === track.audioUrl
+    ? track.durationSeconds
+    : 0;
+}
+
+function revokePendingAudio(): void {
+  if (pendingAudioUrl.value) URL.revokeObjectURL(pendingAudioUrl.value);
+  pendingAudioUrl.value = '';
+  pendingAudioProbe = null;
+  audioProbeSequence += 1;
+}
+
+function probeAudioDuration(src: string): Promise<number> {
+  if (!src || typeof document === 'undefined') return Promise.resolve(0);
+  return new Promise((resolve) => {
+    const audio = document.createElement('audio');
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (seconds: number): void => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
+      resolve(Number.isFinite(seconds) && seconds > 0 ? Math.max(0, Math.round(seconds)) : 0);
+    };
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => finish(audio.duration);
+    audio.onerror = () => finish(0);
+    timer = setTimeout(() => finish(0), 6000);
+    audio.src = src;
+    audio.load();
+  });
+}
+
+async function refreshDuration(src: string): Promise<void> {
+  const sequence = ++audioProbeSequence;
+  const seconds = await probeAudioDuration(src);
+  if (sequence === audioProbeSequence && seconds > 0) form.durationSeconds = seconds;
+}
+
+async function ensurePendingAudioDuration(): Promise<void> {
+  if (!pendingAudio.value || !pendingAudioUrl.value) return;
+  const objectUrl = pendingAudioUrl.value;
+  const sequence = audioProbeSequence;
+  const seconds = await (pendingAudioProbe || probeAudioDuration(objectUrl));
+  if (sequence === audioProbeSequence && seconds > 0) form.durationSeconds = seconds;
+}
+
+function selectSource(id: 'upload' | 'url'): void {
+  if (id === sourceTab.value) return;
+  if (sourceTab.value === 'url') urlAudioDraft.value = form.audioUrl;
+  sourceTab.value = id;
+  pendingAudio.value = null;
+  revokePendingAudio();
+  audioNotice.value = '';
+  audioError.value = '';
+  editorError.value = '';
+  audioUrlTouched.value = false;
+  restoreAudioForSource();
 }
 
 function openEditor(track?: StudioMusicTrack): void {
+  revokePendingAudio();
   editingTrackId.value = track?.id || '';
   currentTrack.value = track || null;
   Object.assign(form, {
@@ -198,41 +309,93 @@ function openEditor(track?: StudioMusicTrack): void {
     artistImage: track?.artistImage || '', artistDescription: track?.artistDescription || '',
     albumImage: track?.albumImage || '', albumDescription: track?.albumDescription || '',
     audioUrl: track?.audioUrl || '', fileStoragePath: track?.fileStoragePath || '',
-    fileSizeMb: track?.fileSizeMb || 0, durationSeconds: track?.durationSeconds || 0,
-    sortOrder: track?.sortOrder || 0, status: track?.status || 'Published',
+    durationSeconds: track?.durationSeconds || 0, sortOrder: track?.sortOrder ?? 0,
+    status: track?.status || 'Published',
   });
   sourceTab.value = track ? (track.fileProvider === 'supabase-storage' ? 'upload' : 'url') : 'upload';
+  urlAudioDraft.value = track?.fileProvider === 'url' ? track.audioUrl : '';
   pendingAudio.value = null;
   audioNotice.value = '';
   audioError.value = '';
+  audioUrlTouched.value = false;
   coverDeleteUrl.value = '';
   coverMeta.value = {};
   coverTouched.value = false;
+  coverAutofill.value = false;
   editorError.value = '';
   uploader.clearError();
+  if (track?.artist) ensureOption(artistOptions.value, {
+    value: track.artist, bnValue: track.bnArtist, image: track.artistImage, description: track.artistDescription,
+  });
+  if (track?.album) ensureOption(albumOptions.value, {
+    value: track.album, bnValue: track.bnAlbum, image: track.albumImage, description: track.albumDescription,
+  });
+  if (track?.genre) ensureOption(categoryOptions.value, {
+    value: track.genre, bnValue: '', image: track.thumbnailUrl, description: '',
+  });
   editorOpen.value = true;
+  if (track?.audioUrl) void refreshDuration(track.audioUrl);
 }
 
 function closeEditor(): void {
-  if (!saving.value && !imageUploading.value) editorOpen.value = false;
+  if (saving.value || imageUploading.value) return;
+  editorOpen.value = false;
+  pendingAudio.value = null;
+  revokePendingAudio();
 }
 
 function markCoverChanged(): void {
   coverTouched.value = true;
+  coverAutofill.value = false;
   coverDeleteUrl.value = '';
   coverMeta.value = {};
+}
+
+function setCoverUrl(value: string, fromOption = false): void {
+  form.thumbnailUrl = value;
+  markCoverChanged();
+  coverAutofill.value = fromOption;
+}
+
+function autofillCover(option: StudioMusicOption): void {
+  if (option.image) {
+    setCoverUrl(option.image, true);
+  } else if (coverAutofill.value) {
+    form.thumbnailUrl = '';
+    markCoverChanged();
+  }
+}
+
+function applyImageUrl(target: 'cover' | 'artist' | 'album'): void {
+  const value = (target === 'cover' ? form.thumbnailUrl : target === 'artist' ? form.artistImage : form.albumImage).trim();
+  if (!value) {
+    editorError.value = 'Enter an image URL first.';
+    return;
+  }
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('Unsupported URL');
+  } catch {
+    editorError.value = 'Enter a valid HTTP(S) image URL.';
+    return;
+  }
+  if (target === 'cover') setCoverUrl(value);
+  else if (target === 'artist') form.artistImage = value;
+  else form.albumImage = value;
+  editorError.value = '';
 }
 
 async function imageFileChanged(event: Event, target: 'cover' | 'artist' | 'album'): Promise<void> {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
-  if (!file || imageUploading.value) return;
+  if (!file || imageUploading.value || saving.value) return;
   uploader.clearError();
   try {
     const result = await uploader.upload(file);
     if (target === 'cover') {
       form.thumbnailUrl = result.url;
       coverTouched.value = true;
+      coverAutofill.value = false;
       coverDeleteUrl.value = result.delete_url;
       coverMeta.value = result.image_meta;
     } else if (target === 'artist') form.artistImage = result.url;
@@ -260,6 +423,61 @@ function clearAlbumImage(): void {
   if (!imageUploading.value && !saving.value) form.albumImage = '';
 }
 
+function onArtistInput(value: string): void {
+  form.artist = value;
+  if (value !== currentTrack.value?.artist) {
+    form.bnArtist = '';
+    form.artistImage = '';
+    form.artistDescription = '';
+    if (coverAutofill.value) {
+      form.thumbnailUrl = '';
+      markCoverChanged();
+    }
+  }
+}
+
+function onArtistSelect(option: StudioMusicOption): void {
+  form.artist = option.value;
+  form.bnArtist = option.bnValue || '';
+  form.artistImage = option.image || '';
+  form.artistDescription = option.description || '';
+  autofillCover(option);
+}
+
+function onAlbumInput(value: string): void {
+  form.album = value;
+  if (value !== currentTrack.value?.album) {
+    form.bnAlbum = '';
+    form.albumImage = '';
+    form.albumDescription = '';
+    if (coverAutofill.value) {
+      form.thumbnailUrl = '';
+      markCoverChanged();
+    }
+  }
+}
+
+function onAlbumSelect(option: StudioMusicOption): void {
+  form.album = option.value;
+  form.bnAlbum = option.bnValue || '';
+  form.albumImage = option.image || '';
+  form.albumDescription = option.description || '';
+  autofillCover(option);
+}
+
+function onCategoryInput(value: string): void {
+  form.genre = value;
+  if (value !== currentTrack.value?.genre && coverAutofill.value) {
+    form.thumbnailUrl = '';
+    markCoverChanged();
+  }
+}
+
+function onCategorySelect(option: StudioMusicOption): void {
+  form.genre = option.value;
+  autofillCover(option);
+}
+
 function audioChanged(event: Event): void {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -268,23 +486,56 @@ function audioChanged(event: Event): void {
   const validationError = audioFileError(file);
   if (validationError) {
     pendingAudio.value = null;
+    revokePendingAudio();
     audioNotice.value = '';
     audioError.value = validationError;
-    setAudioFromTrack(currentTrack.value || undefined);
+    restoreAudioForSource();
     return;
   }
   pendingAudio.value = file;
   audioError.value = '';
   audioNotice.value = `${file.name} is ready. It will upload when you save this track.`;
-  form.fileSizeMb = Math.round((file.size / (1024 * 1024) + Number.EPSILON) * 100) / 100;
+  revokePendingAudio();
+  const objectUrl = URL.createObjectURL(file);
+  pendingAudioUrl.value = objectUrl;
+  form.durationSeconds = 0;
+  const sequence = ++audioProbeSequence;
+  pendingAudioProbe = probeAudioDuration(objectUrl).then((seconds) => {
+    if (sequence === audioProbeSequence && pendingAudioUrl.value === objectUrl && seconds > 0) {
+      form.durationSeconds = seconds;
+    }
+    return seconds;
+  });
 }
 
 function clearPendingAudio(): void {
   if (saving.value) return;
   pendingAudio.value = null;
+  revokePendingAudio();
   audioNotice.value = '';
   audioError.value = '';
-  setAudioFromTrack(currentTrack.value || undefined);
+  audioUrlTouched.value = false;
+  restoreAudioForSource();
+}
+
+function audioUrlInput(): void {
+  audioUrlTouched.value = true;
+  urlAudioDraft.value = form.audioUrl;
+  audioProbeSequence += 1;
+  form.durationSeconds = 0;
+  if (audioUrlTimer) clearTimeout(audioUrlTimer);
+  audioUrlTimer = setTimeout(() => {
+    if (sourceTab.value === 'url' && form.audioUrl.trim()) void refreshDuration(form.audioUrl.trim());
+  }, 500);
+}
+
+function audioUrlChanged(): void {
+  audioUrlTouched.value = true;
+  urlAudioDraft.value = form.audioUrl;
+  audioProbeSequence += 1;
+  form.durationSeconds = 0;
+  if (audioUrlTimer) clearTimeout(audioUrlTimer);
+  if (sourceTab.value === 'url' && form.audioUrl.trim()) void refreshDuration(form.audioUrl.trim());
 }
 
 async function saveMusic(): Promise<void> {
@@ -301,15 +552,13 @@ async function saveMusic(): Promise<void> {
     editorError.value = 'Choose an audio file to upload.';
     return;
   }
-  for (const [label, value, integer] of [
-    ['File size', form.fileSizeMb, false],
-    ['Duration', form.durationSeconds, true],
-    ['Sort order', form.sortOrder, true],
-  ] as const) {
-    if (!Number.isFinite(Number(value)) || Number(value) < 0 || (integer && !Number.isInteger(Number(value)))) {
-      editorError.value = `${label} must be a non-negative ${integer ? 'whole number' : 'number'}.`;
-      return;
-    }
+  if (!Number.isFinite(Number(form.durationSeconds)) || Number(form.durationSeconds) < 0) {
+    editorError.value = 'Duration could not be read. Choose the audio again.';
+    return;
+  }
+  if (!Number.isFinite(Number(form.sortOrder)) || Number(form.sortOrder) < 0 || !Number.isInteger(Number(form.sortOrder))) {
+    editorError.value = 'Order must be a non-negative whole number.';
+    return;
   }
 
   const editing = Boolean(editingTrackId.value);
@@ -317,19 +566,22 @@ async function saveMusic(): Promise<void> {
   const audioSnapshot = {
     audioUrl: form.audioUrl,
     fileStoragePath: form.fileStoragePath,
-    fileSizeMb: form.fileSizeMb,
     durationSeconds: form.durationSeconds,
   };
   let uploaded: StudioAudioUploadResult | null = null;
   let recordSaved = false;
   saving.value = true;
   editorError.value = '';
+  if (sourceTab.value === 'url') urlAudioDraft.value = form.audioUrl.trim();
   try {
+    if (sourceTab.value === 'upload' && pendingAudio.value) await ensurePendingAudioDuration();
+    if (sourceTab.value === 'url' && form.audioUrl.trim() && (audioUrlTouched.value || !form.durationSeconds)) {
+      await refreshDuration(form.audioUrl.trim());
+    }
     if (sourceTab.value === 'upload' && pendingAudio.value) {
       uploaded = await uploadStudioAudio(pendingAudio.value);
       form.audioUrl = uploaded.publicUrl;
       form.fileStoragePath = uploaded.path;
-      form.fileSizeMb = uploaded.fileSizeMb;
     }
 
     const storedPath = sourceTab.value === 'upload'
@@ -354,7 +606,7 @@ async function saveMusic(): Promise<void> {
       audioUrl: sourceTab.value === 'url' ? form.audioUrl.trim() : uploaded?.publicUrl || form.audioUrl,
       fileProvider: sourceTab.value === 'url' ? 'url' : 'supabase-storage',
       fileStoragePath: storedPath,
-      fileSizeMb: uploaded?.fileSizeMb ?? Number(form.fileSizeMb),
+      fileSizeMb: sourceTab.value === 'url' ? 0 : uploaded?.fileSizeMb ?? currentTrack.value?.fileSizeMb ?? 0,
       durationSeconds: Number(form.durationSeconds),
       sortOrder: Number(form.sortOrder),
       status: form.status,
@@ -369,6 +621,7 @@ async function saveMusic(): Promise<void> {
     recordSaved = true;
     editorOpen.value = false;
     pendingAudio.value = null;
+    revokePendingAudio();
     await load();
     notify(editing ? 'Track updated.' : 'Track created.', { tone: 'success' });
   } catch (cause) {
@@ -419,6 +672,10 @@ async function confirmDelete(): Promise<void> {
 }
 
 onMounted(load);
+onBeforeUnmount(() => {
+  revokePendingAudio();
+  if (audioUrlTimer) clearTimeout(audioUrlTimer);
+});
 </script>
 
 <template>
@@ -471,13 +728,13 @@ onMounted(load);
             <template #artist="{ row }"><span class="text-sm text-ink2">{{ row.artist || '—' }}<span v-if="row.bnArtist" class="block text-xs text-muted">{{ row.bnArtist }}</span></span></template>
             <template #album="{ row }"><span class="text-sm text-muted">{{ row.album || '—' }}</span></template>
             <template #genre="{ row }"><span class="text-sm text-muted">{{ row.genre || '—' }}</span></template>
-            <template #durationSeconds="{ row }"><span class="whitespace-nowrap text-sm text-ink2">{{ formatDuration(row.durationSeconds) }}<span v-if="row.fileSizeMb" class="block text-xs text-muted">{{ row.fileSizeMb }} MB</span></span></template>
+            <template #durationSeconds="{ row }"><span class="whitespace-nowrap text-sm text-ink2">{{ formatDuration(row.durationSeconds) }}</span></template>
             <template #status="{ row }"><span class="inline-flex rounded-full px-2.5 py-1 text-[0.65rem] font-bold uppercase tracking-wide" :class="statusClass(row.status)">{{ row.status }}</span></template>
             <template #actions="{ row }">
               <div class="flex items-center justify-end gap-2">
-                <button type="button" class="min-h-9 rounded-lg border border-line px-3 text-xs font-bold text-ink transition hover:border-brand hover:text-brand" :aria-label="`Edit ${row.title}`" @click="openEditor(row)"><i class="fa-solid fa-pen mr-1" aria-hidden="true"></i>Edit</button>
-                <router-link v-if="row.status === 'Published'" :to="`/music?track=${row.id}`" class="inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-bold text-link hover:underline" :aria-label="`Open ${row.title} in the public player`"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></router-link>
-                <button type="button" class="min-h-9 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 transition hover:bg-red-50" :aria-label="`Delete ${row.title}`" @click="requestDelete(row)"><i class="fa-regular fa-trash-can mr-1" aria-hidden="true"></i>Delete</button>
+                <button type="button" class="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink transition hover:border-brand hover:text-brand" :aria-label="`Edit ${row.title}`" :title="`Edit ${row.title}`" @click="openEditor(row)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                <router-link v-if="row.status === 'Published'" :to="`/music?track=${row.id}`" class="grid h-9 w-9 place-items-center rounded-lg text-link transition hover:bg-soft" :aria-label="`Open ${row.title} in the public player`" :title="`Open ${row.title} in the public player`"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></router-link>
+                <button type="button" class="grid h-9 w-9 place-items-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50" :aria-label="`Delete ${row.title}`" :title="`Delete ${row.title}`" @click="requestDelete(row)"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
               </div>
             </template>
           </DataTable>
@@ -486,45 +743,49 @@ onMounted(load);
       </template>
     </section>
 
-    <div v-if="editorOpen" class="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:p-6" role="presentation" @click.self="closeEditor">
-      <section role="dialog" aria-modal="true" aria-labelledby="music-editor-title" class="max-h-[calc(100vh-2rem)] w-full max-w-5xl overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-2xl sm:p-8">
+    <div v-if="editorOpen" class="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-slate-950/60 p-[5vw] backdrop-blur-sm" role="presentation" @click.self="closeEditor">
+      <section role="dialog" aria-modal="true" aria-labelledby="music-editor-title" class="max-h-[90vh] w-[90vw] max-w-[90vw] overflow-y-auto rounded-2xl border border-line bg-surface p-5 shadow-2xl sm:p-8">
         <div class="flex items-start justify-between gap-4">
           <div><p class="text-xs font-bold uppercase tracking-[0.16em] text-brand">Music library</p><h3 id="music-editor-title" class="mt-1 text-xl font-extrabold text-ink sm:text-2xl">{{ editingTrackId ? 'Edit track' : 'New track' }}</h3></div>
           <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-muted hover:bg-soft hover:text-brand" aria-label="Close track editor" :disabled="saving || imageUploading" @click="closeEditor"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <form class="mt-6 grid gap-5" @submit.prevent="saveMusic">
+        <form class="mt-6 grid gap-5" novalidate @submit.prevent="saveMusic">
           <div class="grid gap-4 md:grid-cols-2">
-            <label class="grid gap-2 text-sm font-bold text-ink">Title <span class="text-red-600">*</span><input v-model="form.title" required maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+            <label class="grid gap-2 text-sm font-bold text-ink">Title<input v-model="form.title" required maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
             <label class="grid gap-2 text-sm font-bold text-ink">Bangla title<input v-model="form.bnTitle" maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Artist<input v-model="form.artist" maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Bangla artist<input v-model="form.bnArtist" maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Album<input v-model="form.album" maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Bangla album<input v-model="form.bnAlbum" maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Genre / category<input v-model="form.genre" maxlength="500" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+            <MusicCombobox v-model="form.artist" label="Artist" placeholder="Type or select artist…" :options="artistOptions" @input="onArtistInput" @select="onArtistSelect" @create="ensureOption(artistOptions, $event)" />
+            <label class="grid gap-2 text-sm font-bold text-ink">Bangla artist<input v-model="form.bnArtist" maxlength="250" placeholder="বাংলা শিল্পী" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+            <MusicCombobox v-model="form.album" label="Album" placeholder="Type or select album…" :options="albumOptions" @input="onAlbumInput" @select="onAlbumSelect" @create="ensureOption(albumOptions, $event)" />
+            <label class="grid gap-2 text-sm font-bold text-ink">Bangla album<input v-model="form.bnAlbum" maxlength="250" placeholder="বাংলা অ্যালবাম" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+            <MusicCombobox v-model="form.genre" label="Category" placeholder="Type or select category…" :options="categoryOptions" @input="onCategoryInput" @select="onCategorySelect" @create="ensureOption(categoryOptions, $event)" />
             <label class="grid gap-2 text-sm font-bold text-ink">Moderation status<select v-model="form.status" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"><option value="Pending">Pending</option><option value="Published">Published</option><option value="Rejected">Rejected</option></select><span class="text-xs font-normal text-muted">Only Published tracks appear in the public player.</span></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Duration (seconds)<input v-model.number="form.durationSeconds" type="number" min="0" step="1" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Sort order<input v-model.number="form.sortOrder" type="number" min="0" step="1" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+            <label class="grid gap-2 text-sm font-bold text-ink">Orders<select v-model.number="form.sortOrder" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"><option v-for="order in sortOrderOptions" :key="order" :value="order">{{ order === 0 ? '0 — Default' : order }}</option></select></label>
           </div>
 
           <div class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4 md:grid-cols-3">
             <div class="grid gap-2">
               <span class="text-sm font-bold text-ink">Cover / thumbnail</span>
               <div class="grid h-32 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.thumbnailUrl" :src="form.thumbnailUrl" alt="Cover preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-music text-3xl" aria-hidden="true"></i></div>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.thumbnailUrl" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @input="markCoverChanged" /></label>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'cover')" /></label>
+              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.thumbnailUrl" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @input="markCoverChanged" @change="applyImageUrl('cover')" /></label>
+              <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('cover')">Use URL</button>
+              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'cover')" /></label>
               <button v-if="form.thumbnailUrl" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearCover">Remove cover</button>
             </div>
             <div class="grid gap-2">
               <span class="text-sm font-bold text-ink">Artist image</span>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.artistImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" /></label>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'artist')" /></label>
+              <div class="grid h-24 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.artistImage" :src="form.artistImage" alt="Artist preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-user text-2xl" aria-hidden="true"></i></div>
+              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.artistImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @change="applyImageUrl('artist')" /></label>
+              <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('artist')">Use URL</button>
+              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'artist')" /></label>
               <button v-if="form.artistImage" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearArtistImage">Remove artist image</button>
               <label class="grid gap-1 text-xs font-semibold text-ink2">Artist description<textarea v-model="form.artistDescription" rows="3" maxlength="10000" class="rounded-lg border border-line bg-background px-2 py-1 font-normal leading-5"></textarea></label>
             </div>
             <div class="grid gap-2">
               <span class="text-sm font-bold text-ink">Album image</span>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.albumImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" /></label>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'album')" /></label>
+              <div class="grid h-24 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.albumImage" :src="form.albumImage" alt="Album preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-compact-disc text-2xl" aria-hidden="true"></i></div>
+              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.albumImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @change="applyImageUrl('album')" /></label>
+              <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('album')">Use URL</button>
+              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'album')" /></label>
               <button v-if="form.albumImage" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearAlbumImage">Remove album image</button>
               <label class="grid gap-1 text-xs font-semibold text-ink2">Album description<textarea v-model="form.albumDescription" rows="3" maxlength="10000" class="rounded-lg border border-line bg-background px-2 py-1 font-normal leading-5"></textarea></label>
             </div>
@@ -533,30 +794,30 @@ onMounted(load);
           <p v-if="imageError" class="text-xs font-normal text-red-600" role="alert">{{ imageError }}</p>
 
           <div class="grid gap-3">
-            <span class="text-sm font-bold text-ink">Audio file <span class="text-red-600">*</span></span>
+            <span class="text-sm font-bold text-ink">Audio file</span>
             <div class="flex w-full max-w-md rounded-xl border border-line bg-soft p-1" role="tablist" aria-label="Audio source">
               <button v-for="tab in sourceTabs" :id="`music-source-tab-${tab.id}`" :key="tab.id" type="button" role="tab" :aria-selected="sourceTab === tab.id" :aria-controls="`music-source-panel-${tab.id}`" :tabindex="sourceTab === tab.id ? 0 : -1" :disabled="saving" class="min-h-10 flex-1 rounded-lg px-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60" :class="sourceTab === tab.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'" @click="selectSource(tab.id)" @keydown.left.prevent="selectSource(tab.id === 'upload' ? 'url' : 'upload')" @keydown.right.prevent="selectSource(tab.id === 'upload' ? 'url' : 'upload')">{{ tab.label }}</button>
             </div>
             <div v-if="sourceTab === 'upload'" id="music-source-panel-upload" role="tabpanel" aria-labelledby="music-source-tab-upload" class="grid gap-3 rounded-xl border border-line bg-background p-4">
               <label class="grid gap-2 text-sm font-semibold text-ink2">Choose audio<input type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac,.webm,.mp4" class="w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-soft file:px-3 file:py-2 file:font-bold file:text-ink2" :disabled="saving" @change="audioChanged" /></label>
-              <p class="text-xs font-normal text-muted">MP3, M4A, AAC, OGG, WAV, FLAC, WebM, or MP4, up to 32 MB. The file uploads to the Supabase music bucket when you save.</p>
+              <p class="text-xs font-normal text-muted">MP3, M4A, AAC, OGG, WAV, FLAC, WebM, or MP4, up to 32 MB. Duration is detected automatically from the audio metadata.</p>
               <p v-if="keepingStoredAudio && !pendingAudio" class="text-xs font-normal text-muted">Keeping the current audio. Choose a new file to replace it on Save.</p>
               <p v-if="pendingAudio" class="text-xs font-semibold text-emerald-700" role="status">{{ audioNotice }}</p>
               <button v-if="pendingAudio" type="button" class="self-start min-h-9 rounded-lg border border-line px-3 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="saving" @click="clearPendingAudio">Clear selected file</button>
               <a v-if="keepingStoredAudio && !pendingAudio && form.audioUrl" :href="form.audioUrl" target="_blank" rel="noopener noreferrer" class="self-start text-xs font-bold text-link hover:underline"><i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i>Open current audio</a>
             </div>
             <div v-else id="music-source-panel-url" role="tabpanel" aria-labelledby="music-source-tab-url" class="grid gap-2 rounded-xl border border-line bg-background p-4">
-              <label class="grid gap-2 text-sm font-semibold text-ink2">External audio URL<input v-model="form.audioUrl" type="url" maxlength="2048" placeholder="https://example.com/song.mp3" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" :disabled="saving" /></label>
-              <p class="text-xs font-normal text-muted">Use a public HTTP(S) audio URL. External files are not uploaded or size-checked by Supabase.</p>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">External audio URL<input v-model="form.audioUrl" type="url" maxlength="2048" placeholder="https://example.com/song.mp3" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" :disabled="saving" @input="audioUrlInput" @change="audioUrlChanged" /></label>
+              <p class="text-xs font-normal text-muted">Use a public HTTP(S) audio URL. Duration is detected automatically when the track loads.</p>
             </div>
             <p v-if="audioError" class="text-xs font-normal text-red-600" role="alert">{{ audioError }}</p>
-            <audio v-if="form.audioUrl" controls preload="metadata" :src="form.audioUrl" class="w-full"></audio>
-            <label class="grid gap-2 text-sm font-bold text-ink">File size (MB)<input v-model.number="form.fileSizeMb" type="number" min="0" step="0.01" :disabled="sourceTab === 'upload'" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60" /></label>
+            <audio v-if="audioPreviewUrl" controls preload="metadata" :src="audioPreviewUrl" class="w-full"></audio>
+            <p v-if="form.durationSeconds" class="text-xs font-normal text-muted">Detected duration: {{ formatDuration(form.durationSeconds) }}</p>
           </div>
 
           <div class="grid gap-4 md:grid-cols-2">
-            <label class="grid gap-2 text-sm font-bold text-ink">Video link<input v-model="form.videoLink" type="url" maxlength="2048" placeholder="https://youtube.com/watch?v=…" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Description<textarea v-model="form.description" rows="4" maxlength="10000" class="rounded-xl border border-line bg-background px-3 py-2 font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
+            <label class="grid gap-2 text-sm font-bold text-ink">Video link (raw URL)<textarea v-model="form.videoLink" rows="2" maxlength="2048" spellcheck="false" placeholder="https://youtube.com/watch?v=…" class="rounded-xl border border-line bg-background px-3 py-2 font-mono text-sm font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
+            <label class="grid gap-2 text-sm font-bold text-ink">Description (raw text)<textarea v-model="form.description" rows="4" maxlength="10000" placeholder="Raw description…" class="rounded-xl border border-line bg-background px-3 py-2 font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
           </div>
           <label class="grid gap-2 text-sm font-bold text-ink">Lyrics<textarea v-model="form.lyrics" rows="7" maxlength="50000" placeholder="Song lyrics…" class="rounded-xl border border-line bg-background px-3 py-2 font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
           <p v-if="editorError" class="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{{ editorError }}</p>

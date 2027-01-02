@@ -82,6 +82,73 @@ test('music endpoints require authentication and the music permission', async ()
   } finally { denied.restore(); }
 });
 
+test('music options require authentication and the music permission', async () => {
+  const anonymous = stub({});
+  try {
+    const response = await call('GET', '/api/studio/music/options');
+    assert.equal(response.status, 401);
+    assert.equal(anonymous.calls.length, 0);
+  } finally { anonymous.restore(); }
+
+  const denied = stub({ ...session, user: { ...session.user, permissions: ['blogs'] } });
+  try {
+    const response = await call('GET', '/api/studio/music/options', { headers: sessionHeaders });
+    assert.equal(response.status, 403);
+    assert.equal(denied.calls.length, 1, 'a forbidden options read must not query option rows');
+  } finally { denied.restore(); }
+});
+
+test('music options derive distinct choices and saved autofill metadata', async () => {
+  const musicRows = [
+    track({
+      artist: 'Artist One', bn_artist: '', artist_image: '', artist_description: 'First bio',
+      album: 'Album One', bn_album: '', album_image: '', album_description: '',
+      genre: 'ভজন, রক', thumbnail_url: 'https://images.example.test/genre-cover.jpg',
+    }),
+    track({
+      id: 'track-2', artist: 'artist one', bn_artist: 'শিল্পী এক',
+      artist_image: 'https://images.example.test/artist.jpg', artist_description: '',
+      album: 'Album One', bn_album: 'অ্যালবাম এক',
+      album_image: 'https://images.example.test/album.jpg', album_description: 'Album bio',
+      genre: 'রক;\nলোকগীতি',
+    }),
+    track({ id: 'track-3', artist: '', album: '', genre: '' }),
+  ];
+  const categoryRows = [
+    { id: 'category-1', title: 'পল্লী', sub_title: '', thumbnail: '' },
+    { id: 'category-2', title: 'ভজন', sub_title: '', thumbnail: '' },
+  ];
+  const stubbed = stub((url) => {
+    if (url.includes('/rpc/dashboard_session')) return session;
+    const offset = Number(new URL(url).searchParams.get('offset') || 0);
+    if (url.includes('/rest/v1/music_tracks')) return offset === 0 ? musicRows : [];
+    if (url.includes('/rest/v1/categories')) return offset === 0 ? categoryRows : [];
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  try {
+    const response = await call('GET', '/api/studio/music/options', { headers: sessionHeaders });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.artists, [{
+      value: 'Artist One', bnValue: 'শিল্পী এক',
+      image: 'https://images.example.test/artist.jpg', description: 'First bio',
+    }]);
+    assert.deepEqual(response.body.albums, [{
+      value: 'Album One', bnValue: 'অ্যালবাম এক',
+      image: 'https://images.example.test/album.jpg', description: 'Album bio',
+    }]);
+    assert.deepEqual(response.body.categories.map((option) => option.value).sort(), [
+      'ভজন', 'লোকগীতি', 'পল্লী', 'রক',
+    ].sort());
+    assert.equal(response.body.categories.find((option) => option.value === 'ভজন').image, '');
+    assert.equal(response.body.categories.find((option) => option.value === 'রক').image, 'https://images.example.test/genre-cover.jpg');
+    const musicRead = stubbed.calls.find((entry) => entry.url.includes('/rest/v1/music_tracks'));
+    assert.match(new URL(musicRead.url).searchParams.get('select'), /artist_image/);
+    assert.match(new URL(musicRead.url).searchParams.get('select'), /album_description/);
+    const categoryRead = stubbed.calls.find((entry) => entry.url.includes('/rest/v1/categories'));
+    assert.equal(new URL(categoryRead.url).searchParams.get('select'), 'id,title,sub_title,thumbnail');
+  } finally { stubbed.restore(); }
+});
+
 test('music list reads every moderation status and maps the editor shape', async () => {
   const rows = [
     track(),

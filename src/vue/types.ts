@@ -187,6 +187,18 @@ export interface StudioMusicTrack {
   updatedAt: string;
 }
 export interface StudioMusicList { items: StudioMusicTrack[]; total: number }
+export interface StudioMusicOption {
+  value: string;
+  bnValue: string;
+  image: string;
+  description: string;
+  isNew?: boolean;
+}
+export interface StudioMusicOptions {
+  artists: StudioMusicOption[];
+  albums: StudioMusicOption[];
+  categories: StudioMusicOption[];
+}
 export interface StudioMusicInput {
   title: string;
   bnTitle?: string;

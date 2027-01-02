@@ -518,7 +518,7 @@ onMounted(load);
           <section class="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
             <h3 class="text-lg font-bold text-ink">{{ submissionMode ? 'User article content' : 'Article content' }}</h3>
             <div class="mt-5 grid gap-5">
-              <label class="grid gap-2 text-sm font-semibold text-ink2">Title <span class="text-red-600" aria-hidden="true">*</span><input v-model="form.title" type="text" required maxlength="300" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" @input="autoSlug" /></label>
+              <label class="grid gap-2 text-sm font-semibold text-ink2">Title<input v-model="form.title" type="text" required maxlength="300" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" @input="autoSlug" /></label>
               <label class="grid gap-2 text-sm font-semibold text-ink2">Subtitle<textarea v-model="form.subtitle" rows="2" class="w-full rounded-xl border border-line bg-background px-4 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand"></textarea></label>
               <div class="grid gap-2 text-sm font-semibold text-ink2">
                 <span>Content</span>
@@ -614,7 +614,7 @@ onMounted(load);
                 <Combobox id="article-author" v-model="form.authorId" :options="authorOptions" placeholder="Search authors…" aria-label="Author" />
               </div>
               <div v-else class="grid gap-4 rounded-xl border border-line bg-soft/40 p-4">
-                <label class="grid gap-2 text-sm font-semibold text-ink2">Writer name <span class="text-red-600" aria-hidden="true">*</span><input v-model="form.writerName" type="text" required maxlength="200" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
+                <label class="grid gap-2 text-sm font-semibold text-ink2">Writer name<input v-model="form.writerName" type="text" required maxlength="200" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
                 <label class="grid gap-2 text-sm font-semibold text-ink2">Writer designation<input v-model="form.writerDesignation" type="text" maxlength="200" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
                 <label class="grid gap-2 text-sm font-semibold text-ink2">Writer email<input v-model="form.writerEmail" type="email" maxlength="320" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" /></label>
                 <label class="grid gap-2 text-sm font-semibold text-ink2">Facebook URL<input v-model="form.writerFacebook" type="url" class="w-full rounded-xl border border-line bg-background px-3 py-3 font-normal text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand" placeholder="https://…" /></label>
