@@ -171,6 +171,21 @@ const sourceTabs = [
   { id: 'upload' as const, label: 'Upload audio' },
   { id: 'url' as const, label: 'External URL' },
 ];
+type MusicDetailTab = 'artist' | 'album' | 'category';
+const detailTab = ref<MusicDetailTab>('artist');
+const detailTabs: { id: MusicDetailTab; label: string }[] = [
+  { id: 'artist', label: 'Artist' },
+  { id: 'album', label: 'Album' },
+  { id: 'category', label: 'Category' },
+];
+function selectDetailTab(id: MusicDetailTab): void {
+  detailTab.value = id;
+}
+function cycleDetailTab(direction: -1 | 1): void {
+  const index = detailTabs.findIndex((tab) => tab.id === detailTab.value);
+  const next = (index + direction + detailTabs.length) % detailTabs.length;
+  selectDetailTab(detailTabs[next].id);
+}
 const pendingAudio = ref<File | null>(null);
 const urlAudioDraft = ref('');
 const pendingAudioUrl = ref('');
@@ -230,8 +245,8 @@ function setAudioFromTrack(track?: StudioMusicTrack): void {
 
 function restoreAudioForSource(): void {
   if (sourceTab.value === 'upload') {
-    // A Storage row can keep its existing object. A URL row must choose a file
-    // before it can be saved as Storage; its URL draft remains untouched.
+    // A Storage row can keep its existing object. An external/Catbox row must
+    // choose a new file before uploading; its URL draft remains untouched.
     if (currentTrack.value?.fileProvider === 'supabase-storage') setAudioFromTrack(currentTrack.value);
     else resetAudioFields();
     return;
@@ -318,6 +333,7 @@ function openEditor(track?: StudioMusicTrack): void {
     status: track?.status || 'Published',
   });
   sourceTab.value = track ? (track.fileProvider === 'supabase-storage' ? 'upload' : 'url') : 'upload';
+  detailTab.value = 'artist';
   urlAudioDraft.value = track?.fileProvider === 'url' ? track.audioUrl : '';
   pendingAudio.value = null;
   audioNotice.value = '';
@@ -593,9 +609,16 @@ async function saveMusic(): Promise<void> {
       form.fileStoragePath = uploaded.path;
     }
 
-    const storedPath = sourceTab.value === 'upload'
+    const uploadedProvider = uploaded?.fileProvider ?? 'supabase-storage';
+    const storedPath = sourceTab.value === 'upload' && uploadedProvider === 'supabase-storage'
       ? uploaded?.path || (currentTrack.value?.fileProvider === 'supabase-storage' ? currentTrack.value.fileStoragePath : '')
       : '';
+    const unchangedUrlAudio = sourceTab.value === 'url'
+      && currentTrack.value?.fileProvider === 'url'
+      && currentTrack.value.audioUrl === form.audioUrl.trim();
+    const retainedFileSize = sourceTab.value === 'upload' || unchangedUrlAudio
+      ? currentTrack.value?.fileSizeMb ?? 0
+      : 0;
     const payload: StudioMusicInput = {
       title: form.title.trim(),
       bnTitle: form.bnTitle.trim(),
@@ -613,9 +636,9 @@ async function saveMusic(): Promise<void> {
       albumImage: form.albumImage.trim(),
       albumDescription: form.albumDescription.trim(),
       audioUrl: sourceTab.value === 'url' ? form.audioUrl.trim() : uploaded?.publicUrl || form.audioUrl,
-      fileProvider: sourceTab.value === 'url' ? 'url' : 'supabase-storage',
+      fileProvider: sourceTab.value === 'url' ? 'url' : uploadedProvider,
       fileStoragePath: storedPath,
-      fileSizeMb: sourceTab.value === 'url' ? 0 : uploaded?.fileSizeMb ?? currentTrack.value?.fileSizeMb ?? 0,
+      fileSizeMb: uploaded?.fileSizeMb ?? retainedFileSize,
       durationSeconds: Number(form.durationSeconds),
       sortOrder: Number(form.sortOrder),
       status: form.status,
@@ -634,7 +657,9 @@ async function saveMusic(): Promise<void> {
     await load();
     notify(editing ? 'Track updated.' : 'Track created.', { tone: 'success' });
   } catch (cause) {
-    if (uploaded && !recordSaved) await discardStudioAudio(uploaded.path);
+    if (uploaded && !recordSaved && uploaded.fileProvider === 'supabase-storage') {
+      await discardStudioAudio(uploaded.path);
+    }
     Object.assign(form, audioSnapshot);
     const message = messageOf(cause);
     editorError.value = message;
@@ -762,43 +787,76 @@ onBeforeUnmount(() => {
           <div class="grid gap-4 md:grid-cols-2">
             <label class="grid gap-2 text-sm font-bold text-ink">Title<input v-model="form.title" required maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
             <label class="grid gap-2 text-sm font-bold text-ink">Bangla title<input v-model="form.bnTitle" maxlength="250" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <MusicCombobox v-model="form.artist" label="Artist" placeholder="Type or select artist…" :options="artistOptions" @input="onArtistInput" @select="onArtistSelect" @create="ensureOption(artistOptions, $event)" />
-            <label class="grid gap-2 text-sm font-bold text-ink">Bangla artist<input v-model="form.bnArtist" maxlength="250" placeholder="বাংলা শিল্পী" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <MusicCombobox v-model="form.album" label="Album" placeholder="Type or select album…" :options="albumOptions" @input="onAlbumInput" @select="onAlbumSelect" @create="ensureOption(albumOptions, $event)" />
-            <label class="grid gap-2 text-sm font-bold text-ink">Bangla album<input v-model="form.bnAlbum" maxlength="250" placeholder="বাংলা অ্যালবাম" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
-            <MusicCombobox v-model="form.genre" label="Category" placeholder="Type or select category…" :options="categoryOptions" @input="onCategoryInput" @select="onCategorySelect" @create="ensureOption(categoryOptions, $event)" />
-            <label class="grid gap-2 text-sm font-bold text-ink">Moderation status<select v-model="form.status" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"><option value="Pending">Pending</option><option value="Published">Published</option><option value="Rejected">Rejected</option></select><span class="text-xs font-normal text-muted">Only Published tracks appear in the public player.</span></label>
-            <label class="grid gap-2 text-sm font-bold text-ink">Orders<select v-model.number="form.sortOrder" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"><option v-for="order in sortOrderOptions" :key="order" :value="order">{{ order === 0 ? '0 — Default' : order }}</option></select></label>
           </div>
 
-          <div class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4 md:grid-cols-3">
+          <div class="grid gap-4">
+            <div class="flex w-full max-w-md rounded-xl border border-line bg-soft p-1" role="tablist" aria-label="Track details">
+              <button v-for="tab in detailTabs" :id="`music-detail-tab-${tab.id}`" :key="tab.id" type="button" role="tab" :aria-selected="detailTab === tab.id" :aria-controls="`music-detail-panel-${tab.id}`" :tabindex="detailTab === tab.id ? 0 : -1" :disabled="saving" class="min-h-10 flex-1 rounded-lg px-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60" :class="detailTab === tab.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'" @click="selectDetailTab(tab.id)" @keydown.left.prevent="cycleDetailTab(-1)" @keydown.right.prevent="cycleDetailTab(1)">{{ tab.label }}</button>
+            </div>
+
+            <div v-if="detailTab === 'artist'" id="music-detail-panel-artist" role="tabpanel" aria-labelledby="music-detail-tab-artist" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
+              <div class="grid gap-4 md:grid-cols-2">
+                <MusicCombobox v-model="form.artist" label="Artist" placeholder="Type or select artist…" :options="artistOptions" @input="onArtistInput" @select="onArtistSelect" @create="ensureOption(artistOptions, $event)" />
+                <label class="grid gap-2 text-sm font-bold text-ink">Bangla artist<input v-model="form.bnArtist" maxlength="250" placeholder="বাংলা শিল্পী" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+              </div>
+              <div class="grid gap-4 sm:grid-cols-[auto_1fr]">
+                <div class="grid gap-2">
+                  <span class="text-sm font-bold text-ink">Artist image</span>
+                  <div class="grid aspect-square w-32 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.artistImage" :src="form.artistImage" alt="Artist preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-user text-2xl" aria-hidden="true"></i></div>
+                </div>
+                <div class="grid gap-2">
+                  <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.artistImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @change="applyImageUrl('artist')" /></label>
+                  <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('artist')">Use URL</button>
+                  <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'artist')" /></label>
+                  <button v-if="form.artistImage" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearArtistImage">Remove artist image</button>
+                  <label class="grid gap-1 text-xs font-semibold text-ink2">Artist description<textarea v-model="form.artistDescription" rows="3" maxlength="10000" class="rounded-lg border border-line bg-background px-2 py-1 font-normal leading-5"></textarea></label>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="detailTab === 'album'" id="music-detail-panel-album" role="tabpanel" aria-labelledby="music-detail-tab-album" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
+              <div class="grid gap-4 md:grid-cols-2">
+                <MusicCombobox v-model="form.album" label="Album" placeholder="Type or select album…" :options="albumOptions" @input="onAlbumInput" @select="onAlbumSelect" @create="ensureOption(albumOptions, $event)" />
+                <label class="grid gap-2 text-sm font-bold text-ink">Bangla album<input v-model="form.bnAlbum" maxlength="250" placeholder="বাংলা অ্যালবাম" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
+              </div>
+              <div class="grid gap-4 sm:grid-cols-[auto_1fr]">
+                <div class="grid gap-2">
+                  <span class="text-sm font-bold text-ink">Album image</span>
+                  <div class="grid aspect-square w-32 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.albumImage" :src="form.albumImage" alt="Album preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-compact-disc text-2xl" aria-hidden="true"></i></div>
+                </div>
+                <div class="grid gap-2">
+                  <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.albumImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @change="applyImageUrl('album')" /></label>
+                  <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('album')">Use URL</button>
+                  <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'album')" /></label>
+                  <button v-if="form.albumImage" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearAlbumImage">Remove album image</button>
+                  <label class="grid gap-1 text-xs font-semibold text-ink2">Album description<textarea v-model="form.albumDescription" rows="3" maxlength="10000" class="rounded-lg border border-line bg-background px-2 py-1 font-normal leading-5"></textarea></label>
+                </div>
+              </div>
+            </div>
+
+            <div v-else id="music-detail-panel-category" role="tabpanel" aria-labelledby="music-detail-tab-category" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
+              <MusicCombobox v-model="form.genre" label="Category" placeholder="Type or select category…" :options="categoryOptions" @input="onCategoryInput" @select="onCategorySelect" @create="ensureOption(categoryOptions, $event)" />
+              <p class="text-xs font-normal text-muted">Choose the track category. The cover/thumbnail controls are below.</p>
+            </div>
+          </div>
+
+          <div class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4 sm:grid-cols-[auto_1fr]">
             <div class="grid gap-2">
               <span class="text-sm font-bold text-ink">Cover / thumbnail</span>
-              <div class="grid h-32 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.thumbnailUrl" :src="form.thumbnailUrl" alt="Cover preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-music text-3xl" aria-hidden="true"></i></div>
+              <div class="grid aspect-square w-32 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.thumbnailUrl" :src="form.thumbnailUrl" alt="Cover preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-music text-3xl" aria-hidden="true"></i></div>
+            </div>
+            <div class="grid gap-2">
               <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.thumbnailUrl" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @input="markCoverChanged" @change="applyImageUrl('cover')" /></label>
               <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('cover')">Use URL</button>
               <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'cover')" /></label>
               <button v-if="form.thumbnailUrl" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearCover">Remove cover</button>
             </div>
-            <div class="grid gap-2">
-              <span class="text-sm font-bold text-ink">Artist image</span>
-              <div class="grid h-24 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.artistImage" :src="form.artistImage" alt="Artist preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-user text-2xl" aria-hidden="true"></i></div>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.artistImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @change="applyImageUrl('artist')" /></label>
-              <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('artist')">Use URL</button>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'artist')" /></label>
-              <button v-if="form.artistImage" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearArtistImage">Remove artist image</button>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Artist description<textarea v-model="form.artistDescription" rows="3" maxlength="10000" class="rounded-lg border border-line bg-background px-2 py-1 font-normal leading-5"></textarea></label>
-            </div>
-            <div class="grid gap-2">
-              <span class="text-sm font-bold text-ink">Album image</span>
-              <div class="grid h-24 place-items-center overflow-hidden rounded-xl border border-line bg-soft text-muted"><img v-if="form.albumImage" :src="form.albumImage" alt="Album preview" referrerpolicy="no-referrer" class="h-full w-full object-cover" /><i v-else class="fa-solid fa-compact-disc text-2xl" aria-hidden="true"></i></div>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Image URL<input v-model="form.albumImage" type="url" maxlength="2048" placeholder="https://…" class="min-h-10 rounded-lg border border-line bg-background px-2 py-1 font-normal" :disabled="imageUploading || saving" @change="applyImageUrl('album')" /></label>
-              <button type="button" class="self-start min-h-8 rounded-lg border border-line px-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="imageUploading || saving" @click="applyImageUrl('album')">Use URL</button>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Or upload to ImgBB<input type="file" accept="image/jpeg,image/png,image/webp" class="w-full rounded-lg border border-line bg-background px-2 py-1 font-normal file:mr-2 file:rounded file:border-0 file:bg-soft file:px-2 file:py-1 file:font-bold" :disabled="imageUploading || saving" @change="imageFileChanged($event, 'album')" /></label>
-              <button v-if="form.albumImage" type="button" class="self-start min-h-8 rounded-lg border border-red-200 px-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60" :disabled="imageUploading || saving" @click="clearAlbumImage">Remove album image</button>
-              <label class="grid gap-1 text-xs font-semibold text-ink2">Album description<textarea v-model="form.albumDescription" rows="3" maxlength="10000" class="rounded-lg border border-line bg-background px-2 py-1 font-normal leading-5"></textarea></label>
-            </div>
           </div>
+          <div class="grid gap-4 md:grid-cols-2">
+            <label class="grid gap-2 text-sm font-bold text-ink">Moderation status<select v-model="form.status" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"><option value="Pending">Pending</option><option value="Published">Published</option><option value="Rejected">Rejected</option></select><span class="text-xs font-normal text-muted">Only Published tracks appear in the public player.</span></label>
+            <label class="grid gap-2 text-sm font-bold text-ink">Orders<select v-model.number="form.sortOrder" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"><option v-for="order in sortOrderOptions" :key="order" :value="order">{{ order === 0 ? '0 — Default' : order }}</option></select></label>
+          </div>
+
           <p v-if="imageUploading" class="text-xs font-normal text-brand" role="status"><i class="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true"></i>Compressing and uploading image…</p>
           <p v-if="imageError" class="text-xs font-normal text-red-600" role="alert">{{ imageError }}</p>
 
@@ -809,7 +867,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="sourceTab === 'upload'" id="music-source-panel-upload" role="tabpanel" aria-labelledby="music-source-tab-upload" class="grid gap-3 rounded-xl border border-line bg-background p-4">
               <label class="grid gap-2 text-sm font-semibold text-ink2">Choose audio<input type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac,.webm,.mp4" class="w-full rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-soft file:px-3 file:py-2 file:font-bold file:text-ink2" :disabled="saving" @change="audioChanged" /></label>
-              <p class="text-xs font-normal text-muted">MP3, M4A, AAC, OGG, WAV, FLAC, WebM, or MP4, up to 32 MB. Duration is detected automatically from the audio metadata.</p>
+              <p class="text-xs font-normal text-muted">MP3, M4A, AAC, OGG, WAV, FLAC, WebM, or MP4, up to 32 MB. Duration is detected automatically from the audio metadata. Uploads try Catbox first, then Supabase Storage.</p>
               <p v-if="keepingStoredAudio && !pendingAudio" class="text-xs font-normal text-muted">Keeping the current audio. Choose a new file to replace it on Save.</p>
               <p v-if="pendingAudio" class="text-xs font-semibold text-emerald-700" role="status">{{ audioNotice }}</p>
               <button v-if="pendingAudio" type="button" class="self-start min-h-9 rounded-lg border border-line px-3 text-xs font-bold text-ink hover:bg-soft disabled:opacity-60" :disabled="saving" @click="clearPendingAudio">Clear selected file</button>
@@ -824,7 +882,7 @@ onBeforeUnmount(() => {
             <p v-if="form.durationSeconds" class="text-xs font-normal text-muted">Detected duration: {{ formatDuration(form.durationSeconds) }}</p>
           </div>
 
-          <div class="grid gap-4 md:grid-cols-2">
+          <div class="grid gap-5">
             <div class="grid gap-4">
               <label class="grid gap-2 text-sm font-bold text-ink">Video link (YouTube only)<textarea v-model="form.videoLink" rows="2" maxlength="2048" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…" class="rounded-xl border border-line bg-background px-3 py-2 font-mono text-sm font-normal leading-6 text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"></textarea></label>
               <p class="text-xs font-normal text-muted">Watch, shortened, embed, Shorts, and live YouTube links are supported.</p>

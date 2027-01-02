@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { uploadCatboxAudio } from './catbox';
 import { studioSessionToken } from './studio-api';
 
 export const MUSIC_BUCKET = 'music';
@@ -16,7 +17,7 @@ const SUPABASE_PUBLISHABLE_KEY =
 export interface StudioAudioUploadResult {
   path: string;
   publicUrl: string;
-  fileProvider: 'supabase-storage';
+  fileProvider: 'url' | 'supabase-storage';
   fileSizeMb: number;
 }
 
@@ -90,8 +91,12 @@ function contentType(file: File): string {
   return types[extension] || 'audio/mpeg';
 }
 
+function roundedFileSizeMb(file: File): number {
+  return Math.round((file.size / (1024 * 1024) + Number.EPSILON) * 100) / 100;
+}
+
 /** Upload directly to Storage; the dashboard session is checked by Storage RLS. */
-export async function uploadStudioAudio(
+async function uploadStudioAudioToSupabase(
   file: File,
   path = createMusicStoragePath(file.name, new Date(), file.type),
 ): Promise<StudioAudioUploadResult> {
@@ -141,8 +146,33 @@ export async function uploadStudioAudio(
     path,
     publicUrl: publicMusicUrl(path),
     fileProvider: 'supabase-storage',
-    fileSizeMb: Math.round((file.size / (1024 * 1024) + Number.EPSILON) * 100) / 100,
+    fileSizeMb: roundedFileSizeMb(file),
   };
+}
+
+/**
+ * Try Catbox first, then use the existing authenticated Storage upload. A
+ * Catbox result is an external URL, so it has no Storage path or delete URL.
+ */
+export async function uploadStudioAudio(
+  file: File,
+  path = createMusicStoragePath(file.name, new Date(), file.type),
+): Promise<StudioAudioUploadResult> {
+  if (!isSafeMusicStoragePath(path)) throw new ApiError(400, 'The audio storage path is not valid.', 'invalid_audio');
+  if (!studioSessionToken()) throw new ApiError(401, 'Sign in to the editorial dashboard to continue.', 'unauthorized');
+  const immediateError = audioFileError(file);
+  if (immediateError) throw new ApiError(400, immediateError, 'invalid_audio');
+
+  const catbox = await uploadCatboxAudio(file);
+  if (catbox) {
+    return {
+      path: '',
+      publicUrl: catbox,
+      fileProvider: 'url',
+      fileSizeMb: roundedFileSizeMb(file),
+    };
+  }
+  return uploadStudioAudioToSupabase(file, path);
 }
 
 /** Best-effort cleanup when Storage succeeded but the track did not save. */
