@@ -794,7 +794,7 @@ onBeforeUnmount(() => {
               <button v-for="tab in detailTabs" :id="`music-detail-tab-${tab.id}`" :key="tab.id" type="button" role="tab" :aria-selected="detailTab === tab.id" :aria-controls="`music-detail-panel-${tab.id}`" :tabindex="detailTab === tab.id ? 0 : -1" :disabled="saving" class="min-h-10 flex-1 rounded-lg px-3 text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60" :class="detailTab === tab.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'" @click="selectDetailTab(tab.id)" @keydown.left.prevent="cycleDetailTab(-1)" @keydown.right.prevent="cycleDetailTab(1)">{{ tab.label }}</button>
             </div>
 
-            <div v-if="detailTab === 'artist'" id="music-detail-panel-artist" role="tabpanel" aria-labelledby="music-detail-tab-artist" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
+            <div v-if="detailTab === 'artist'" key="artist-detail-panel" id="music-detail-panel-artist" role="tabpanel" aria-labelledby="music-detail-tab-artist" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
               <div class="grid gap-4 md:grid-cols-2">
                 <MusicCombobox v-model="form.artist" label="Artist" placeholder="Type or select artist…" :options="artistOptions" @input="onArtistInput" @select="onArtistSelect" @create="ensureOption(artistOptions, $event)" />
                 <label class="grid gap-2 text-sm font-bold text-ink">Bangla artist<input v-model="form.bnArtist" maxlength="250" placeholder="বাংলা শিল্পী" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
@@ -814,7 +814,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div v-else-if="detailTab === 'album'" id="music-detail-panel-album" role="tabpanel" aria-labelledby="music-detail-tab-album" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
+            <div v-else-if="detailTab === 'album'" key="album-detail-panel" id="music-detail-panel-album" role="tabpanel" aria-labelledby="music-detail-tab-album" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
               <div class="grid gap-4 md:grid-cols-2">
                 <MusicCombobox v-model="form.album" label="Album" placeholder="Type or select album…" :options="albumOptions" @input="onAlbumInput" @select="onAlbumSelect" @create="ensureOption(albumOptions, $event)" />
                 <label class="grid gap-2 text-sm font-bold text-ink">Bangla album<input v-model="form.bnAlbum" maxlength="250" placeholder="বাংলা অ্যালবাম" class="min-h-11 rounded-xl border border-line bg-background px-3 py-2 font-normal text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" /></label>
@@ -834,7 +834,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div v-else id="music-detail-panel-category" role="tabpanel" aria-labelledby="music-detail-tab-category" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
+            <div v-else key="category-detail-panel" id="music-detail-panel-category" role="tabpanel" aria-labelledby="music-detail-tab-category" class="grid gap-4 rounded-2xl border border-line bg-soft/40 p-4">
               <MusicCombobox v-model="form.genre" label="Category" placeholder="Type or select category…" :options="categoryOptions" @input="onCategoryInput" @select="onCategorySelect" @create="ensureOption(categoryOptions, $event)" />
               <p class="text-xs font-normal text-muted">Choose the track category. The cover/thumbnail controls are below.</p>
             </div>
