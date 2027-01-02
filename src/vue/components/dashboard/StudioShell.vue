@@ -23,6 +23,7 @@ function selectSection(id: string): void {
   else if (id === 'categories') void router.push('/studio/categories');
   else if (id === 'books') void router.push('/studio/books');
   else if (id === 'music') void router.push('/studio/music');
+  else if (id === 'forum') void router.push('/studio/forum');
   else if (id === 'writers') void router.push('/studio/writers');
   else if (id === 'translation') void router.push('/studio/translation');
   else void router.push({ path: '/studio', query: { section: id } });

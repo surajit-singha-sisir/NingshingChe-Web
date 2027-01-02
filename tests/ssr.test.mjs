@@ -190,7 +190,7 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     assert.ok(publicDoc.includes(`property="${key}"`) || publicDoc.includes(`name="${key}"`), `missing ${key}`);
   }
 
-  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/categories', '/studio/books', '/studio/music', '/studio/articles/new', '/studio/articles/article-1/edit']) {
+  for (const route of ['/my-dashboard', '/studio', '/studio/articles', '/studio/categories', '/studio/books', '/studio/music', '/studio/forum', '/studio/articles/new', '/studio/articles/article-1/edit']) {
     const { result, doc } = await renderPage(route);
     assert.equal(result.statusCode, 200, `${route} should render`);
     assert.doesNotMatch(doc, /<meta\s+(?:property|name)="(?:og:|twitter:|fb:|article:)/, `${route} must not have social metadata`);
@@ -212,6 +212,11 @@ test('public pages have Facebook metadata and dashboards do not', { skip }, asyn
     if (route === '/studio/music') {
       assert.ok(doc.includes('Music'), 'the Music manager must render instead of the 404 page');
       assert.ok(doc.includes('New track'), 'the Music manager includes its create action');
+      assert.doesNotMatch(doc, /পাতাটি পাওয়া যায়নি|The requested article could not be loaded/);
+    }
+    if (route === '/studio/forum') {
+      assert.ok(doc.includes('Forum management'), 'the Forum manager must render instead of the 404 page');
+      assert.ok(doc.includes('New discussion'), 'the Forum manager includes its create action');
       assert.doesNotMatch(doc, /পাতাটি পাওয়া যায়নি|The requested article could not be loaded/);
     }
   }

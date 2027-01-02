@@ -40,6 +40,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/studio/categories', name: 'studio-categories', component: () => import('./pages/StudioCategoriesPage.vue'), meta: { dashboard: true } },
   { path: '/studio/books', name: 'studio-books', component: () => import('./pages/StudioBooksPage.vue'), meta: { dashboard: true } },
   { path: '/studio/music', name: 'studio-music', component: () => import('./pages/StudioMusicPage.vue'), meta: { dashboard: true } },
+  { path: '/studio/forum', name: 'studio-forum', component: () => import('./pages/StudioForumPage.vue'), meta: { dashboard: true } },
   { path: '/studio/writers', name: 'studio-writers', component: () => import('./pages/StudioWritersPage.vue'), meta: { dashboard: true } },
   { path: '/studio/articles/new', name: 'studio-article-new', component: () => import('./pages/StudioArticleEditPage.vue'), meta: { dashboard: true } },
   { path: '/studio/user-articles/:id/edit', name: 'studio-user-article-edit', component: () => import('./pages/StudioArticleEditPage.vue'), meta: { dashboard: true } },

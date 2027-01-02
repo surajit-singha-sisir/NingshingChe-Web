@@ -21,6 +21,21 @@ import {
   updateStudioMusic,
 } from './music.js';
 import {
+  clearStudioForumReactions,
+  createStudioForumCategory,
+  createStudioForumDiscussion,
+  createStudioForumReply,
+  deleteStudioForumCategory,
+  deleteStudioForumDiscussion,
+  deleteStudioForumReply,
+  getStudioForumDiscussion,
+  getStudioForumReply,
+  listStudioForum,
+  updateStudioForumCategory,
+  updateStudioForumDiscussion,
+  updateStudioForumReply,
+} from './forum.js';
+import {
   createStudioArticle,
   createStudioCategory,
   deleteStudioArticle,
@@ -358,6 +373,137 @@ const routes: Route[] = [
 
   {
     method: 'GET',
+    pattern: /^\/api\/studio\/forum$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }) => ({
+      body: await listStudioForum(db, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/forum\/categories$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, req, studio }) => ({
+      body: await createStudioForumCategory(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/forum\/categories\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioForumCategory(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/forum\/categories\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }, params) => ({
+      body: await deleteStudioForumCategory(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/forum\/discussions$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, req, studio }) => ({
+      body: await createStudioForumDiscussion(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/forum\/discussions\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioForumDiscussion(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/forum\/discussions\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioForumDiscussion(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/forum\/discussions\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }, params) => ({
+      body: await deleteStudioForumDiscussion(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/studio\/forum\/replies$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, req, studio }) => ({
+      body: await createStudioForumReply(db, req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/forum\/replies\/([^/]+)\/reactions$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }, params) => ({
+      body: await clearStudioForumReactions(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/studio\/forum\/replies\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }, params) => ({
+      body: await getStudioForumReply(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/studio\/forum\/replies\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, req, studio }, params) => ({
+      body: await updateStudioForumReply(db, params[0], req.body, studio as StudioSession),
+      cache: 0,
+    }),
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/studio\/forum\/replies\/([^/]+)$/,
+    studioAuth: true,
+    permission: 'forum',
+    handler: async ({ db, studio }, params) => ({
+      body: await deleteStudioForumReply(db, params[0], studio as StudioSession),
+      cache: 0,
+    }),
+  },
+
+  {
+    method: 'GET',
     pattern: /^\/api\/studio\/user-articles$/,
     studioAuth: true,
     permission: 'submissions',
@@ -473,7 +619,7 @@ const routes: Route[] = [
     pattern: /^\/api\/studio\/uploads\/imgbb$/,
     studioAuth: true,
     permission: 'blogs',
-    additionalPermissions: ['categories', 'books', 'music'],
+    additionalPermissions: ['categories', 'books', 'music', 'forum'],
     handler: async ({ env, req }) => ({ body: await uploadImgbbImage(env, req.body), cache: 0 }),
   },
   {

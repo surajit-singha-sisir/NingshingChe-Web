@@ -15,7 +15,13 @@ export const studioNavGroups: DashboardNavGroup[] = [
       { id: 'music', label: 'Music', icon: 'fa-music' },
     ],
   },
-  { label: 'Community', items: [{ id: 'people', label: 'People', icon: 'fa-users' }] },
+  {
+    label: 'Community',
+    items: [
+      { id: 'forum', label: 'Forum', icon: 'fa-comments' },
+      { id: 'people', label: 'People', icon: 'fa-users' },
+    ],
+  },
   {
     label: 'System',
     items: [

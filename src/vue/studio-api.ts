@@ -14,6 +14,16 @@ import type {
   StudioMusicOptions,
   StudioMusicTrack,
   StudioMusicUpdate,
+  StudioForumCategory,
+  StudioForumCategoryInput,
+  StudioForumCategoryUpdate,
+  StudioForumDiscussion,
+  StudioForumDiscussionInput,
+  StudioForumDiscussionUpdate,
+  StudioForumPayload,
+  StudioForumReply,
+  StudioForumReplyInput,
+  StudioForumReplyUpdate,
   StudioCategory,
   StudioCategoryInput,
   StudioCategoryList,
@@ -124,6 +134,9 @@ const userArticlePath = (id: string): string => `/api/studio/user-articles/${enc
 const writerPath = (id: string): string => `/api/studio/writers/${encodeURIComponent(id)}`;
 const bookPath = (id: string): string => `/api/studio/books/${encodeURIComponent(id)}`;
 const musicPath = (id: string): string => `/api/studio/music/${encodeURIComponent(id)}`;
+const forumCategoryPath = (id: string): string => `/api/studio/forum/categories/${encodeURIComponent(id)}`;
+const forumDiscussionPath = (id: string): string => `/api/studio/forum/discussions/${encodeURIComponent(id)}`;
+const forumReplyPath = (id: string): string => `/api/studio/forum/replies/${encodeURIComponent(id)}`;
 
 const databaseFields: Record<keyof StudioArticleUpdate, string> = {
   title: 'title',
@@ -238,6 +251,26 @@ export const studioApi = {
   updateMusic: (id: string, music: StudioMusicUpdate) =>
     request<StudioMusicTrack>('PATCH', musicPath(id), music),
   removeMusic: (id: string) => request<{ ok: true; id: string; storageDeleted: boolean | null }>('DELETE', musicPath(id)),
+  forum: () => request<StudioForumPayload>('GET', '/api/studio/forum'),
+  createForumCategory: (category: StudioForumCategoryInput) =>
+    request<StudioForumCategory>('POST', '/api/studio/forum/categories', category),
+  updateForumCategory: (id: string, category: StudioForumCategoryUpdate) =>
+    request<StudioForumCategory>('PATCH', forumCategoryPath(id), category),
+  removeForumCategory: (id: string) => request<{ ok: true; id: string }>('DELETE', forumCategoryPath(id)),
+  getForumDiscussion: (id: string) => request<StudioForumDiscussion>('GET', forumDiscussionPath(id)),
+  createForumDiscussion: (discussion: StudioForumDiscussionInput) =>
+    request<StudioForumDiscussion>('POST', '/api/studio/forum/discussions', discussion),
+  updateForumDiscussion: (id: string, discussion: StudioForumDiscussionUpdate) =>
+    request<StudioForumDiscussion>('PATCH', forumDiscussionPath(id), discussion),
+  removeForumDiscussion: (id: string) => request<{ ok: true; id: string }>('DELETE', forumDiscussionPath(id)),
+  getForumReply: (id: string) => request<StudioForumReply>('GET', forumReplyPath(id)),
+  createForumReply: (reply: StudioForumReplyInput) =>
+    request<StudioForumReply>('POST', '/api/studio/forum/replies', reply),
+  updateForumReply: (id: string, reply: StudioForumReplyUpdate) =>
+    request<StudioForumReply>('PATCH', forumReplyPath(id), reply),
+  removeForumReply: (id: string) => request<{ ok: true; id: string }>('DELETE', forumReplyPath(id)),
+  clearForumReactions: (id: string) =>
+    request<{ ok: true; replyId: string; deleted: number }>('DELETE', `${forumReplyPath(id)}/reactions`),
   uploadWriterImage: (input: ImgbbUploadInput) =>
     request<ImgbbUploadResult>('POST', '/api/studio/writers/upload', input),
   categories: () => request<StudioCategoryList>('GET', '/api/studio/categories'),

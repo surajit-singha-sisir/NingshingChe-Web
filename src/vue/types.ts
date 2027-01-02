@@ -227,6 +227,106 @@ export interface StudioMusicInput {
 }
 export type StudioMusicUpdate = Partial<StudioMusicInput>;
 
+export type StudioForumDiscussionStatus = 'Draft' | 'Publish' | 'Unpublish';
+export type StudioForumReplyStatus = 'Publish' | 'Unpublish' | 'Removed';
+
+export interface StudioForumCategory {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  position: number;
+  locked: boolean;
+  createdAt: string;
+}
+export interface StudioForumCategorySummary extends StudioForumCategory {
+  discussionCount: number;
+}
+export interface StudioForumCategoryInput {
+  title: string;
+  slug?: string;
+  description?: string;
+  position?: number;
+  locked?: boolean;
+}
+export type StudioForumCategoryUpdate = Partial<StudioForumCategoryInput>;
+
+export interface StudioForumDiscussionSummary {
+  id: string;
+  categoryId: string;
+  categoryTitle: string;
+  title: string;
+  excerpt: string;
+  authorName: string;
+  status: StudioForumDiscussionStatus;
+  official: boolean;
+  coverImageUrl: string;
+  viewsCount: number;
+  repliesCount: number;
+  createdAt: string;
+  updatedAt: string;
+  lastReplyAt: string;
+}
+export interface StudioForumDiscussion extends StudioForumDiscussionSummary {
+  body: string;
+  coverDeleteUrl: string;
+}
+export interface StudioForumDiscussionInput {
+  categoryId: string;
+  title: string;
+  body: string;
+  authorName?: string;
+  status?: StudioForumDiscussionStatus;
+  official?: boolean;
+  coverImageUrl?: string;
+  coverDeleteUrl?: string;
+}
+export type StudioForumDiscussionUpdate = Partial<StudioForumDiscussionInput>;
+
+export interface StudioForumReplySummary {
+  id: string;
+  discussionId: string;
+  discussionTitle: string;
+  parentId: string;
+  authorName: string;
+  status: StudioForumReplyStatus;
+  official: boolean;
+  excerpt: string;
+  likeCount: number;
+  dislikeCount: number;
+  agreeCount: number;
+  createdAt: string;
+  editedAt: string;
+}
+export interface StudioForumReply extends StudioForumReplySummary {
+  body: string;
+}
+export interface StudioForumReplyInput {
+  discussionId: string;
+  parentId?: string;
+  body: string;
+  authorName?: string;
+  status?: StudioForumReplyStatus;
+  official?: boolean;
+}
+export type StudioForumReplyUpdate = Partial<Omit<StudioForumReplyInput, 'discussionId' | 'parentId'>>;
+
+export interface StudioForumPayload {
+  categories: StudioForumCategorySummary[];
+  discussions: StudioForumDiscussionSummary[];
+  replies: StudioForumReplySummary[];
+  totals: {
+    categories: number;
+    discussions: number;
+    publishedDiscussions: number;
+    pendingDiscussions: number;
+    hiddenDiscussions: number;
+    replies: number;
+    visibleReplies: number;
+    reactions: number;
+  };
+}
+
 export interface StudioWriter {
   id: string;
   name: string;
